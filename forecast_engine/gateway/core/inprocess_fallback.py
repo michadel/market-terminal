@@ -32,7 +32,7 @@ def run_statsforecast_baseline(
 
 def build_offline_mock_prediction(model: ModelEntry, req: PredictRequest) -> PredictResponse:
     """Build deterministic mock UMAC prediction when standalone worker daemons are unavailable."""
-    from workers.common.base_worker import _generate_mock_quantiles
+    from workers.common.base_worker import _api_version, _generate_mock_quantiles
 
     qs = _generate_mock_quantiles(req)
     return PredictResponse(
@@ -48,6 +48,7 @@ def build_offline_mock_prediction(model: ModelEntry, req: PredictRequest) -> Pre
         vram_peak_mb=0.0,
         device="cpu",
         is_mock=True,
+        api_version=_api_version("mock"),
     )
 
 
@@ -132,7 +133,7 @@ def resolve_default_predictor(
             try:
                 return fn(req)
             except (ModuleNotFoundError, ImportError, RuntimeError):
-                from workers.common.base_worker import _generate_mock_quantiles
+                from workers.common.base_worker import _api_version, _generate_mock_quantiles
 
                 qs = _generate_mock_quantiles(req)
                 return PredictResponse(
@@ -145,6 +146,7 @@ def resolve_default_predictor(
                     vram_peak_mb=0.0,
                     device="cpu",
                     is_mock=True,
+                    api_version=_api_version("mock"),
                 )
 
         return _dl_or_offline_mock

@@ -17,6 +17,7 @@ AdapterTypeLiteral = Literal["kline_foundation", "probabilistic_dl", "econometri
 DeviceLiteral = Literal["cuda", "cpu", "remote"]
 ExecutionModeLiteral = Literal["auto", "cuda", "cpu", "remote"]
 WorkerModeLiteral = Literal["mock", "live"]
+ApiVersionLiteral = Literal["v1", "v1mock"]
 
 
 class UmacBaseModel(BaseModel):
@@ -106,6 +107,7 @@ class PredictResponse(UmacBaseModel):
     vram_peak_mb: float = Field(ge=0.0, allow_inf_nan=False)
     device: DeviceLiteral
     is_mock: bool = False
+    api_version: ApiVersionLiteral = "v1"
 
 
 class HealthResponse(UmacBaseModel):
@@ -118,6 +120,7 @@ class HealthResponse(UmacBaseModel):
     vram_allocated_mb: float = Field(ge=0.0, allow_inf_nan=False)
     loaded_models: list[str] = Field(default_factory=list)
     version: str = Field(min_length=1)
+    api_version: ApiVersionLiteral = "v1"
 
 
 class UnloadRequest(UmacBaseModel):

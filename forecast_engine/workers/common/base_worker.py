@@ -16,6 +16,7 @@ from fastapi import FastAPI, HTTPException
 
 from workers.common.umac_schema import (
     AdapterTypeLiteral,
+    ApiVersionLiteral,
     DeviceLiteral,
     HealthResponse,
     HistoryBar,
@@ -69,6 +70,11 @@ def _probe_live_cuda(supports_cuda: bool = True) -> bool:
         return bool(torch_mod.cuda.is_available())
     except Exception:
         return False
+
+
+def _api_version(mode: WorkerModeLiteral) -> ApiVersionLiteral:
+    """Tag the API version so callers can tell live inference from mock simulation."""
+    return "v1" if mode == "live" else "v1mock"
 
 
 def infer_future_timestamps(
@@ -204,6 +210,7 @@ def create_worker_app(
                 vram_allocated_mb=vram_mb,
                 loaded_models=sorted(loaded_models.keys()),
                 version=spec.version,
+                api_version=_api_version(mode),
             )
 
     @app.post("/predict", response_model=PredictResponse)
@@ -228,6 +235,7 @@ def create_worker_app(
                 else:
                     res = await asyncio.to_thread(live_predictor, req, runtime_ctx)
                     resp = await res if inspect.iscoroutine(res) else res  # type: ignore[assignment]
+            resp = resp.model_copy(update={"api_version": _api_version(mode)})
             async with state_lock:
                 loaded_models[req.model_id] = float(resp.vram_peak_mb)
             return resp
@@ -272,6 +280,7 @@ def create_worker_app(
             vram_peak_mb=total_vram_mb if target_device == "cuda" else 0.0,
             device=target_device,
             is_mock=True,
+            api_version=_api_version(mode),
         )
 
     @app.post("/unload", response_model=UnloadResponse)
