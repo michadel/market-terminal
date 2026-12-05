@@ -28,7 +28,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h|--help)
-      echo "Usage: $0 [--cpu-only] [--force] [--only gateway,trainable,kronos,autogluon]"
+      echo "Usage: $0 [--cpu-only] [--force] [--only gateway,trainable,kronos,autogluon,blora]"
       exit 0
       ;;
     *)
@@ -38,7 +38,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-CANONICAL_ORDER=("gateway" "trainable" "kronos" "autogluon")
+CANONICAL_ORDER=("gateway" "trainable" "kronos" "autogluon" "blora")
 TARGET_ENVS=()
 
 if [[ -n "$ONLY_RAW" ]]; then
@@ -107,6 +107,7 @@ smoke_mods_for() {
     trainable) mods="fastapi, pydantic, httpx, numpy, torch, neuralforecast, darts" ;;
     kronos)    mods="fastapi, pydantic, httpx, numpy, torch, einops, safetensors, huggingface_hub" ;;
     autogluon) mods="fastapi, pydantic, httpx, numpy, pandas, scipy, lightgbm, catboost, xgboost, autogluon.tabular" ;;
+    blora)     mods="fastapi, pydantic, httpx, numpy, torch, transformers, peft, accelerate, safetensors, huggingface_hub" ;;
     *)         mods="fastapi, pydantic, httpx, numpy" ;;
   esac
   if [[ "$include_common" -eq 1 ]]; then
@@ -116,7 +117,7 @@ smoke_mods_for() {
 }
 
 is_gpu_env() {
-  [[ "$1" == "trainable" || "$1" == "kronos" ]]
+  [[ "$1" == "trainable" || "$1" == "kronos" || "$1" == "blora" ]]
 }
 
 install_requirements() {

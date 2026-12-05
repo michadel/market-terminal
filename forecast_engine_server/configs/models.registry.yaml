@@ -80,6 +80,28 @@ models:
       top_k: 0
       max_context: 256
       clip: 3.0
+  - model_id: "4blora"
+    model_version: "1.0.0"
+    tier: 1
+    adapter_type: "kline_foundation"
+    worker_group: "4blora_worker"
+    worker_url: "http://127.0.0.1:8008"
+    remote_url: null
+    device_preference: "cuda"
+    estimated_vram_mb: 8280.13
+    priority: 33
+    allow_cpu_fallback: false
+    role: "shadow"
+    default_params:
+      auto_profile: true
+      model_variant: Qwen/Qwen3-4B-Base
+      lora_adapter: qwen3-4b-lora-kbar
+      max_context: 256
+      sample_count: 32
+      temperature: 1.0
+      top_p: 0.9
+      top_k: 0
+      sample_batch_size: 4
   - model_id: "autogluon-tabular"
     model_version: "1.0.0"
     tier: 2

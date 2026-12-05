@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import time
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Protocol
+from pathlib import Path
+from typing import Any, Callable, Protocol
 
 import httpx
 
@@ -68,6 +71,118 @@ class NvmlVramProbe:
             raise RuntimeError(f"NVML GPU memory query failed: {exc}") from exc
 
 
+class CudaVramProbe:
+    _候選庫: tuple[str, ...] = (
+        "/usr/local/cuda/lib64/libcudart.so",
+        "libcudart.so.13",
+        "libcudart.so.12",
+        "libcudart.so",
+    )
+
+    def __init__(self, device_index: int = 0) -> None:
+        self.device_index = int(device_index)
+        self._查詢: Callable[[], tuple[int, int]] | None = None
+
+    def _取查詢(self) -> Callable[[], tuple[int, int]]:
+        if self._查詢 is not None:
+            return self._查詢
+
+        import importlib.util
+
+        錯誤: list[str] = []
+        if importlib.util.find_spec("torch") is not None:
+            try:
+                import torch
+
+                def 查torch(索引: int = self.device_index, 模組=torch) -> tuple[int, int]:
+                    可用, 總量 = 模組.cuda.mem_get_info(索引)
+                    return int(可用), int(總量)
+
+                查torch()
+                self._查詢 = 查torch
+                return self._查詢
+            except Exception as exc:
+                錯誤.append(f"torch.cuda.mem_get_info: {exc}")
+
+        try:
+            import ctypes
+            import glob
+
+            路徑序 = (
+                sorted(glob.glob("/usr/local/cuda*/lib64/libcudart.so*"), reverse=True)
+                + sorted(glob.glob("/usr/lib/*/libcudart.so*"), reverse=True)
+                + list(self._候選庫)
+            )
+            for 路徑 in 路徑序:
+                try:
+                    原生 = ctypes.CDLL(路徑).cudaMemGetInfo
+
+                    def 查ctypes(原生函式=原生) -> tuple[int, int]:
+                        可用 = ctypes.c_size_t()
+                        總量 = ctypes.c_size_t()
+                        碼 = 原生函式(ctypes.byref(可用), ctypes.byref(總量))
+                        if 碼 != 0:
+                            raise RuntimeError(f"cudaMemGetInfo 回傳碼 {碼}")
+                        return int(可用.value), int(總量.value)
+
+                    查ctypes()
+                    self._查詢 = 查ctypes
+                    return self._查詢
+                except Exception as exc:
+                    錯誤.append(f"{路徑}: {exc}")
+        except Exception as exc:
+            錯誤.append(f"ctypes: {exc}")
+
+        raise RuntimeError("CUDA runtime 記憶體查詢不可用；原因：" + "；".join(錯誤[-4:]))
+
+    def snapshot(self) -> VramSnapshot:
+        可用, 總量 = self._取查詢()()
+        if 總量 <= 0:
+            raise RuntimeError(f"CUDA 回報記憶體總量 {總量} 非正數")
+        mib = 1048576.0
+        總mb = float(總量) / mib
+        可用mb = float(可用) / mib
+        return VramSnapshot(
+            total_mb=round(總mb, 2),
+            used_mb=round(總mb - 可用mb, 2),
+            free_mb=round(可用mb, 2),
+            source="cuda",
+        )
+
+
+class MeminfoVramProbe:
+    統一記憶體保留_MB = 1024.0
+
+    def __init__(self, reserve_mb: float | None = None) -> None:
+        self.reserve_mb = self.統一記憶體保留_MB if reserve_mb is None else float(reserve_mb)
+
+    def snapshot(self) -> VramSnapshot:
+        路徑 = Path("/proc/meminfo")
+        if not 路徑.exists():
+            raise RuntimeError("/proc/meminfo 不存在，無法以系統可用記憶體估算")
+        數值: dict[str, float] = {}
+        for 行 in 路徑.read_text(encoding="utf-8").splitlines():
+            鍵, 分隔, 餘 = 行.partition(":")
+            if not 分隔:
+                continue
+            欄 = 餘.split()
+            if 欄:
+                try:
+                    數值[鍵.strip()] = float(欄[0])
+                except ValueError:
+                    continue
+        if "MemTotal" not in 數值 or "MemAvailable" not in 數值:
+            raise RuntimeError("/proc/meminfo 缺少 MemTotal 或 MemAvailable")
+        總mb = 數值["MemTotal"] / 1024.0
+        可用mb = max(0.0, (數值["MemAvailable"] / 1024.0) - self.reserve_mb)
+        return VramSnapshot(
+            total_mb=round(總mb, 2),
+            used_mb=round(總mb - 可用mb, 2),
+            free_mb=round(可用mb, 2),
+            source="meminfo",
+        )
+
+
 class MockVramProbe:
     """Deterministic simulated RTX 2060 (6,144 MiB) WDDM memory tracker for testing and CI."""
 
@@ -92,6 +207,59 @@ class MockVramProbe:
             free_mb=round(free, 2),
             source="mock",
         )
+
+
+VRAM_PROBE_MODES: tuple[str, ...] = ("auto", "cuda", "meminfo", "nvml", "mock")
+
+
+def build_vram_probe(
+    mode: str = "auto",
+    device_index: int = 0,
+    logger: logging.Logger | None = None,
+) -> VramProbe:
+    記錄 = logger or logging.getLogger("gateway.vram")
+    正規 = (mode or "auto").strip().lower()
+    if 正規 not in VRAM_PROBE_MODES:
+        raise ValueError(f"未知的 VRAM 探測器模式 {mode!r}，可用：{', '.join(VRAM_PROBE_MODES)}")
+
+    if 正規 == "mock":
+        記錄.warning(
+            "VRAM 探測器 = mock（顯式指定）：total/free 是模擬的 RTX 2060 6144 MB 假數值，"
+            "不可用於正式環境的 VRAM 預算判斷。"
+        )
+        return MockVramProbe()
+
+    候選序 = {
+        "cuda": (lambda: CudaVramProbe(device_index=device_index),),
+        "meminfo": (lambda: MeminfoVramProbe(),),
+        "nvml": (lambda: NvmlVramProbe(device_index=device_index),),
+        "auto": (
+            lambda: CudaVramProbe(device_index=device_index),
+            lambda: MeminfoVramProbe(),
+        ),
+    }[正規]
+
+    錯誤: list[str] = []
+    for 建構 in 候選序:
+        類名 = ""
+        try:
+            探測器 = 建構()
+            類名 = type(探測器).__name__
+            探測器.snapshot()
+            return 探測器
+        except Exception as exc:
+            錯誤.append(f"{類名 or 'probe'}: {exc}")
+
+    if 正規 != "auto":
+        raise RuntimeError(f"指定的 VRAM 探測器 {正規!r} 不可用：{'；'.join(錯誤)}")
+
+    記錄.warning(
+        "找不到任何可用的真實 VRAM 探測器（%s），退回 MockVramProbe："
+        "total/free 是模擬的 RTX 2060 6144 MB 假數值，會把正式環境的 VRAM 預算判斷全部導向錯誤結論。"
+        "請檢查 CUDA 驅動與 /proc/meminfo，或明確設定 QUANTGLASS_VRAM_PROBE=cuda|meminfo|nvml。",
+        "；".join(錯誤),
+    )
+    return MockVramProbe()
 
 
 class VramBudgetExceededError(RuntimeError):
@@ -120,7 +288,7 @@ class VramArbiter:
         request_timeout_sec: float = 120.0,
     ) -> None:
         self.http_client = http_client
-        self.probe: VramProbe = probe or MockVramProbe()
+        self.probe: VramProbe = probe or build_vram_probe()
         self.max_vram_mb = float(max_vram_mb)
         self.safety_margin_mb = float(safety_margin_mb)
         self.request_timeout_sec = float(request_timeout_sec)
@@ -130,6 +298,9 @@ class VramArbiter:
         self._active_gpu_leases: int = 0
         self.max_concurrent_gpu_leases: int = 0
         self.eviction_events: list[dict[str, Any]] = []
+        self.health_timeout_sec = 5.0
+        self._health_ttl_sec = 10.0
+        self._health快取: dict[str, tuple[float, dict[str, Any] | None]] = {}
 
     def _build_predict_request(
         self,
@@ -247,6 +418,38 @@ class VramArbiter:
         )
         return resident
 
+    async def _對帳已載入(self, model: ModelEntry) -> None:
+        現在 = time.monotonic()
+        快取 = self._health快取.get(model.worker_url)
+        if 快取 is None or (現在 - 快取[0]) > self._health_ttl_sec:
+            資料: dict[str, Any] | None = None
+            try:
+                resp = await self.http_client.get(
+                    f"{model.worker_url.rstrip('/')}/health",
+                    timeout=httpx.Timeout(self.health_timeout_sec),
+                )
+                if resp.status_code == 200:
+                    解析 = resp.json()
+                    if isinstance(解析, dict):
+                        資料 = 解析
+            except Exception:
+                資料 = None
+            快取 = (現在, 資料)
+            self._health快取[model.worker_url] = 快取
+
+        資料 = 快取[1]
+        if not 資料 or model.model_id not in (資料.get("loaded_models") or []):
+            return
+        回報 = 資料.get("vram_allocated_mb")
+        記帳mb = float(回報) if isinstance(回報, (int, float)) and float(回報) > 0 else float(model.estimated_vram_mb)
+        self._resident_lru[model.model_id] = ResidentWorkerState(
+            model_id=model.model_id,
+            worker_group=model.worker_group,
+            worker_url=model.worker_url,
+            vram_mb=記帳mb,
+        )
+        self._resident_lru.move_to_end(model.model_id, last=True)
+
     def _fits_budget(self, needed_mb: float) -> bool:
         current_resident_mb = float(sum(r.vram_mb for r in self._resident_lru.values()))
         projected_resident_mb = current_resident_mb + needed_mb
@@ -335,6 +538,8 @@ class VramArbiter:
             if self._active_gpu_leases > self.max_concurrent_gpu_leases:
                 self.max_concurrent_gpu_leases = self._active_gpu_leases
             try:
+                if model.model_id not in self._resident_lru:
+                    await self._對帳已載入(model)
                 is_already_resident = model.model_id in self._resident_lru
                 needed_mb = 0.0 if is_already_resident else float(model.estimated_vram_mb)
 
@@ -395,12 +600,13 @@ class VramArbiter:
                 )
                 res_gpu = await self._post_predict(model.worker_url, req_gpu)
 
-                self._resident_lru[model.model_id] = ResidentWorkerState(
-                    model_id=model.model_id,
-                    worker_group=model.worker_group,
-                    worker_url=model.worker_url,
-                    vram_mb=float(model.estimated_vram_mb),
-                )
+                if model.model_id not in self._resident_lru:
+                    self._resident_lru[model.model_id] = ResidentWorkerState(
+                        model_id=model.model_id,
+                        worker_group=model.worker_group,
+                        worker_url=model.worker_url,
+                        vram_mb=float(model.estimated_vram_mb),
+                    )
                 self._resident_lru.move_to_end(model.model_id, last=True)
                 if hasattr(self.probe, "allocate"):
                     getattr(self.probe, "allocate")(model.model_id, float(model.estimated_vram_mb))

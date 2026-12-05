@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import html
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any, AsyncIterator
@@ -94,19 +95,20 @@ def create_app(
             app_instance.state.registry_manager = None
 
         try:
-            from gateway.core.vram_arbiter import MockVramProbe, NvmlVramProbe, VramArbiter
+            from gateway.core.vram_arbiter import VramArbiter, build_vram_probe
 
             probe_mode = os.getenv("QUANTGLASS_VRAM_PROBE", "auto").strip().lower()
-            probe = None
-            if probe_mode == "mock":
-                probe = MockVramProbe()
-            else:
-                try:
-                    nvml_probe = NvmlVramProbe()
-                    nvml_probe.snapshot()
-                    probe = nvml_probe
-                except Exception:
-                    probe = MockVramProbe()
+            probe = build_vram_probe(probe_mode)
+            快照 = probe.snapshot()
+            logging.getLogger("gateway.vram").info(
+                "VRAM 探測器 = %s（QUANTGLASS_VRAM_PROBE=%s）：source=%s total=%.2f MB, used=%.2f MB, free=%.2f MB",
+                type(probe).__name__,
+                probe_mode,
+                快照.source,
+                快照.total_mb,
+                快照.used_mb,
+                快照.free_mb,
+            )
             app_instance.state.vram_arbiter = VramArbiter(
                 http_client=client,
                 probe=probe,
