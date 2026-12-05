@@ -1,0 +1,101 @@
+vram_budget_mb: 64000.0
+safety_margin_mb: 400.0
+models:
+  - model_id: "neuralforecast-nhits"
+    model_version: "1.0.0"
+    tier: 2
+    adapter_type: "probabilistic_dl"
+    worker_group: "trainable_worker"
+    worker_url: "http://127.0.0.1:8002"
+    remote_url: null
+    device_preference: "cuda"
+    estimated_vram_mb: 1800.0
+    priority: 30
+    allow_cpu_fallback: true
+    role: "champion"
+    default_params:
+      auto_profile: true
+      windows_batch_size: 32
+      model_type: xLSTM
+      context_length: 1024
+      input_size: 96
+      max_steps: 1000
+      learning_rate: 0.001
+      optimizer: AdamW
+      weight_decay: 0.01
+      hidden_size: 128
+      dropout: 0.1
+      e_layers: 2
+      n_heads: 4
+      xlstm_backbone: mLSTM
+      xlstm_n_blocks: 2
+      rmok_taylor_order: 3
+      rmok_jacobi_degree: 6
+      rmok_wavelet: mexican_hat
+      scaler_type: robust
+      smooth_interpolation: true
+      use_conformal: true
+      use_macro_exog: true
+  - model_id: "darts-conformal"
+    model_version: "1.0.0"
+    tier: 2
+    adapter_type: "probabilistic_dl"
+    worker_group: "trainable_worker"
+    worker_url: "http://127.0.0.1:8002"
+    remote_url: null
+    device_preference: "cpu"
+    estimated_vram_mb: 0.0
+    priority: 40
+    allow_cpu_fallback: true
+    role: "champion"
+    default_params:
+      auto_profile: true
+      conformal_method: ConformalQRModel
+      base_model: QuantileLinear
+      context_length: 1024
+      lags: 32
+      alpha: 25.0
+      cal_length: 96
+      cal_num_samples: 300
+      symmetric: true
+  - model_id: "kronos-small"
+    model_version: "1.0.0"
+    tier: 1
+    adapter_type: "kline_foundation"
+    worker_group: "kronos_worker"
+    worker_url: "http://127.0.0.1:8004"
+    remote_url: null
+    device_preference: "cuda"
+    estimated_vram_mb: 1200.0
+    priority: 32
+    allow_cpu_fallback: true
+    role: "champion"
+    default_params:
+      auto_profile: true
+      sample_batch_size: 4
+      model_variant: NeoQuasar/Kronos-small
+      sample_count: 64
+      temperature: 1.0
+      top_p: 0.9
+      top_k: 0
+      max_context: 256
+      clip: 3.0
+  - model_id: "autogluon-tabular"
+    model_version: "1.0.0"
+    tier: 2
+    adapter_type: "tabular_ml"
+    worker_group: "autogluon_worker"
+    worker_url: "http://127.0.0.1:8006"
+    remote_url: null
+    device_preference: "cpu"
+    estimated_vram_mb: 0.0
+    priority: 45
+    allow_cpu_fallback: true
+    role: "champion"
+    default_params:
+      auto_profile: true
+      time_limit: 30
+      presets: best_quality
+      use_conformal: true
+      use_macro_exog: true
+      context_length: 512

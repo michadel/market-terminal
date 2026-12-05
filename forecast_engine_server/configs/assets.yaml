@@ -1,0 +1,31 @@
+assets:
+  - symbol: "BTC-USDT"
+    source: "ccxt"
+    asset_class: "crypto"
+    exchange: "binance"
+    default_timeframe: "1h"
+    enabled: true
+  - symbol: "AAPL"
+    source: "yfinance"
+    asset_class: "equity"
+    exchange: null
+    default_timeframe: "1d"
+    enabled: true
+  - symbol: "SPY"
+    source: "yfinance"
+    asset_class: "etf"
+    exchange: null
+    default_timeframe: "1d"
+    enabled: true
+  - symbol: "NVDA"
+    source: "yfinance"
+    asset_class: "equity"
+    exchange: null
+    default_timeframe: "1d"
+    enabled: true
+  - symbol: "2330.TW"
+    source: "yfinance"
+    asset_class: "equity"
+    exchange: null
+    default_timeframe: "1d"
+    enabled: true

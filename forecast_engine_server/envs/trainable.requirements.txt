@@ -1,0 +1,12 @@
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch>=2.9.1
+fastapi>=0.115
+uvicorn[standard]>=0.32
+pydantic>=2.9,<3.0
+httpx>=0.27
+pandas>=2.2,<3.0
+numpy>=1.26,<3.0
+neuralforecast>=3.0
+xlstm>=2.0
+darts[torch]>=0.32
+lightgbm>=4.0

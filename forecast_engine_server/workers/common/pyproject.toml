@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quantglass-umac"
+version = "0.1.0"
+description = "QuantGlass Unified Model Adapter Contract (UMAC) Pydantic v2 schemas"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.9,<3.0",
+    "typing-extensions>=4.12",
+]
+
+[tool.setuptools]
+packages = ["workers.common"]
+
+[tool.setuptools.package-dir]
+"workers.common" = "."

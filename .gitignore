@@ -20,3 +20,10 @@ forecast_engine/data/*.duckdb*
 forecast_engine/data/*.log
 forecast_engine/third_party/
 forecast_engine/AutogluonModels/
+forecast_engine_server/.venv-*
+forecast_engine_server/data/*.duckdb*
+forecast_engine_server/data/*.log
+forecast_engine_server/data/tmf8_eval/
+forecast_engine_server/third_party/
+forecast_engine_server/AutogluonModels/
+forecast_engine_server/**/*.orig
