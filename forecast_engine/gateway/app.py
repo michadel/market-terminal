@@ -248,4 +248,4 @@ app = create_app()
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("gateway.app:app", host="127.0.0.1", port=8000, reload=False)
+    uvicorn.run("gateway.app:app", host="127.0.0.1", port=8800, reload=False)

@@ -28,7 +28,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h|--help)
-      echo "Usage: $0 [--cpu-only] [--force] [--only gateway,trainable,kronos,autogluon,blora]"
+      echo "Usage: $0 [--cpu-only] [--force] [--only gateway,trainable,kronos,autogluon,blora,kit]"
       exit 0
       ;;
     *)
@@ -38,7 +38,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-CANONICAL_ORDER=("gateway" "trainable" "kronos" "autogluon" "blora")
+CANONICAL_ORDER=("gateway" "trainable" "kronos" "autogluon" "blora" "kit")
 TARGET_ENVS=()
 
 if [[ -n "$ONLY_RAW" ]]; then
@@ -94,6 +94,11 @@ if [[ ! -f "./third_party/Kronos/model/kronos.py" ]]; then
   echo "[setup_models] Cloning shiyu-coder/Kronos into third_party/Kronos..."
   git clone --depth 1 https://github.com/shiyu-coder/Kronos.git ./third_party/Kronos
 fi
+if [[ ! -f "./third_party/KiT/kit_v1/infer/sampler.py" ]]; then
+  echo "[setup_models] Cloning Luciferbobo/KiT into third_party/KiT..."
+  git clone https://github.com/Luciferbobo/KiT.git ./third_party/KiT
+  git -C ./third_party/KiT checkout a9bf4a30e37076c4fb59a1461a5d5dfbd51a3294
+fi
 
 HAS_COMMON=0
 [[ -f "./workers/common/pyproject.toml" ]] && HAS_COMMON=1
@@ -108,6 +113,7 @@ smoke_mods_for() {
     kronos)    mods="fastapi, pydantic, httpx, numpy, torch, einops, safetensors, huggingface_hub" ;;
     autogluon) mods="fastapi, pydantic, httpx, numpy, pandas, scipy, lightgbm, catboost, xgboost, autogluon.tabular" ;;
     blora)     mods="fastapi, pydantic, httpx, numpy, torch, transformers, peft, accelerate, safetensors, huggingface_hub" ;;
+    kit)       mods="fastapi, pydantic, httpx, numpy, pandas, pyarrow, yaml, torch, huggingface_hub" ;;
     *)         mods="fastapi, pydantic, httpx, numpy" ;;
   esac
   if [[ "$include_common" -eq 1 ]]; then
@@ -117,7 +123,7 @@ smoke_mods_for() {
 }
 
 is_gpu_env() {
-  [[ "$1" == "trainable" || "$1" == "kronos" || "$1" == "blora" ]]
+  [[ "$1" == "trainable" || "$1" == "kronos" || "$1" == "blora" || "$1" == "kit" ]]
 }
 
 install_requirements() {

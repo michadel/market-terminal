@@ -81,6 +81,13 @@ def resolve_default_predictor(
             return kronos_engine.run_kronos_forecast(req, runtime_params=reg_params, version=reg_ver)
 
         fn = _run_kronos
+    elif mid == "kit" or mid.startswith("kit-"):
+        def _run_kit(req: PredictRequest) -> PredictResponse:
+            from workers.kit_worker import engine as kit_engine
+
+            return kit_engine.run_kit_forecast(req, runtime_params=reg_params, version=reg_ver)
+
+        fn = _run_kit
     elif "fincast" in mid:
         def _run_fincast(req: PredictRequest) -> PredictResponse:
             from workers.fincast_worker import engine as fincast_engine
@@ -187,6 +194,10 @@ def run_local_inprocess_engine(
             from workers.kronos_worker import engine as kronos_engine
 
             return kronos_engine.run_kronos_forecast(req, runtime_params=model.default_params, version=model.model_version)
+        if mid == "kit" or mid.startswith("kit-"):
+            from workers.kit_worker import engine as kit_engine
+
+            return kit_engine.run_kit_forecast(req, runtime_params=model.default_params, version=model.model_version)
         if "fincast" in mid:
             from workers.fincast_worker import engine as fincast_engine
 

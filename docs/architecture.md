@@ -26,7 +26,7 @@ flowchart TB
     end
 
     subgraph Engine["可選 AI 引擎 (forecast_engine/)"]
-        GW["Gateway (:8000, .venv-gateway)"]
+        GW["Gateway (:8800, .venv-gateway)"]
         WT["trainable_worker (:8002, .venv-trainable)"]
         WK["kronos_worker (:8004, .venv-kronos)"]
         WA["autogluon_worker (:8006, .venv-autogluon)"]
@@ -36,7 +36,7 @@ flowchart TB
     HTTP --> PROXY
     HTTP --> FIB
     HTTP --> PERSIST
-    HTTP <-->|"可選代理 (:8000)"| GW
+    HTTP <-->|"可選代理 (:8800)"| GW
     GW --> WT
     GW --> WK
     GW --> WA
@@ -64,7 +64,7 @@ market-terminal/
 │   ├── portfolio-ui.js
 │   └── vendor/lightweight-charts.standalone.production.js
 ├── forecast_engine/                  # 可選 QuantGlass 4 模型引擎
-│   ├── gateway/                      # FastAPI Gateway (:8000)
+│   ├── gateway/                      # FastAPI Gateway (:8800)
 │   ├── workers/                      # trainable (:8002) / kronos (:8004) / autogluon (:8006)
 │   ├── configs/                      # models.registry.yaml / assets.yaml
 │   ├── envs/                         # 4 組獨立 requirements.txt
@@ -94,7 +94,7 @@ market-terminal/
 
 | 環境變數 | 預設值 | 說明 |
 | :--- | :--- | :--- |
-| `QUANTGLASS_URL` | `http://127.0.0.1:8000` | QuantGlass Gateway 代理目標位址 |
+| `QUANTGLASS_URL` | `http://127.0.0.1:8800` | QuantGlass Gateway 代理目標位址 |
 | `QUANTGLASS_WORKER_MODE` | `live` | 啟動模型子程序時自動注入 |
 
 ---
@@ -106,9 +106,9 @@ market-terminal/
    - 若偵測到 `forecast_engine/.venv-gateway` 尚未安裝，啟動器會安靜跳過模型預熱，直接開啟 `http://localhost:4173`。
 2. **Mode B（完整 AI 預測引擎）**：
    - 須先執行 `forecast_engine/scripts/setup_models.ps1` 或 `forecast_engine/scripts/setup_models.sh` 建立 4 組 `.venv-*`。
-   - 執行 `start_models.bat`（呼叫 `scripts/start_models.ps1 -Hold`）或 `./start_models.sh`，依序啟動 `trainable` (`8002`)、`kronos` (`8004`)、`autogluon` (`8006`)、`gateway` (`8000`) 與 `server.py` (`4173`)。
+   - 執行 `start_models.bat`（呼叫 `scripts/start_models.ps1 -Hold`）或 `./start_models.sh`，依序啟動 `trainable` (`8002`)、`kronos` (`8004`)、`autogluon` (`8006`)、`gateway` (`8800`) 與 `server.py` (`4173`)。
 3. **安全關閉**：
-   - 前端右鍵或關閉按鈕觸發 `POST /api/shutdown`（需帶 `{"confirm": true}`），`stop_quantglass_services()` 會清理佔用 `8000 / 8002 / 8004 / 8006` 的本地子程序後再結束 `server.py`。
+   - 前端右鍵或關閉按鈕觸發 `POST /api/shutdown`（需帶 `{"confirm": true}`），`stop_quantglass_services()` 會清理佔用 `8800 / 8002 / 8004 / 8006` 的本地子程序後再結束 `server.py`。
    - `start.sh` / `start_models.sh` 亦內建 `trap` 訊號清理機制。
 
 ---

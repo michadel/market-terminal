@@ -71,6 +71,11 @@ else
   TARGET_ENVS=("${CANONICAL_ORDER[@]}")
 fi
 
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  CPU_ONLY=1
+  echo "[setup_models] macOS detected; using the CPU PyTorch backend."
+fi
+
 if command -v uv >/dev/null 2>&1; then
   HAS_UV=1
   echo "[setup_models] Using uv for environment provisioning."

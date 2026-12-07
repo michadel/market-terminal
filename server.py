@@ -81,7 +81,7 @@ def _venv_python(root: Path, venv_dir: str) -> Path:
 
 
 PRICE_PREDICTION_ROOT = _resolve_forecast_engine_root()
-QUANTGLASS_URL = os.environ.get("QUANTGLASS_URL", "http://127.0.0.1:8000").rstrip("/")
+QUANTGLASS_URL = os.environ.get("QUANTGLASS_URL", "http://127.0.0.1:8800").rstrip("/")
 QUANTGLASS_MODELS = (
     "kronos-small",
     "darts-conformal",
@@ -97,7 +97,7 @@ QUANTGLASS_SERVICES: tuple[tuple[str, str, str, int, str], ...] = (
     ("trainable", ".venv-trainable", "workers.trainable_worker.app:app", 8002, "/health"),
     ("kronos", ".venv-kronos", "workers.kronos_worker.app:app", 8004, "/health"),
     ("autogluon", ".venv-autogluon", "workers.autogluon_worker.app:app", 8006, "/health"),
-    ("gateway", ".venv-gateway", "gateway.app:app", 8000, "/api/health"),
+    ("gateway", ".venv-gateway", "gateway.app:app", 8800, "/api/health"),
 )
 
 

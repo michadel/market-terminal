@@ -40,7 +40,7 @@
 
 | 方法 | 路徑 | 參數 / Body | 說明 |
 | :---: | :--- | :--- | :--- |
-| `GET` | `/api/qg/health` | — | 探測 Gateway (`:8000`) 與 3 個 Worker (`:8002`、`:8004`、`:8006`) 在線狀態、啟動進度與虛擬環境就緒旗標 (`venvReady`) |
+| `GET` | `/api/qg/health` | — | 探測 Gateway (`:8800`) 與 3 個 Worker (`:8002`、`:8004`、`:8006`) 在線狀態、啟動進度與虛擬環境就緒旗標 (`venvReady`) |
 | `POST` | `/api/qg/start` | — | 依序啟動缺失的 QuantGlass Worker 與 Gateway 子程序 |
 | `GET` | `/api/qg/forecast/stream` | `symbol`、`timeframe` (`1m` \| `5m` \| `15m` \| `1h` \| `4h` \| `1d`)、`horizon` (`1–256`)、`model_ids`、`live` (`true` \| `false`) | SSE 串流轉發 Gateway `/api/forecast/stream`（`text/event-stream`） |
 

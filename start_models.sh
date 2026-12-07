@@ -26,7 +26,7 @@ SERVICES=(
   "trainable_worker|.venv-trainable|workers.trainable_worker.app:app|8002|/health"
   "kronos_worker|.venv-kronos|workers.kronos_worker.app:app|8004|/health"
   "autogluon_worker|.venv-autogluon|workers.autogluon_worker.app:app|8006|/health"
-  "gateway|.venv-gateway|gateway.app:app|8000|/api/health"
+  "gateway|.venv-gateway|gateway.app:app|8800|/api/health"
 )
 
 for entry in "${SERVICES[@]}"; do
@@ -56,8 +56,8 @@ export QUANTGLASS_WORKER_MODE="live"
 cd "$FORECAST_ROOT"
 
 for entry in "${SERVICES[@]}"; do
-  IFS='|' read -r name venv app port _path <<< "$entry"
-  if curl -fsS "http://127.0.0.1:${port}/health" >/dev/null 2>&1 || curl -fsS "http://127.0.0.1:${port}/api/health" >/dev/null 2>&1; then
+  IFS='|' read -r name venv app port health_path <<< "$entry"
+  if curl -fsS "http://127.0.0.1:${port}${health_path}" >/dev/null 2>&1; then
     echo "[start_models.sh] Skipping $name — port $port already listening."
     continue
   fi
@@ -87,5 +87,5 @@ for entry in "${SERVICES[@]}"; do
   echo "[start_models.sh] HEALTH OK: $name ($url)"
 done
 
-echo "[start_models.sh] QuantGlass 4-model stack running (Gateway :8000, Workers :8002/:8004/:8006). Press Ctrl+C to stop."
+echo "[start_models.sh] QuantGlass 4-model stack running (Gateway :8800, Workers :8002/:8004/:8006). Press Ctrl+C to stop."
 wait

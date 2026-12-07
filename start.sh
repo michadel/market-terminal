@@ -42,7 +42,7 @@ cleanup() {
     kill "$SERVER_PID" 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true
   fi
-  for p in "$PORT" 8000 8002 8004 8006; do
+  for p in "$PORT" 8800 8002 8004 8006; do
     if command -v lsof >/dev/null 2>&1; then
       pids="$(lsof -tiTCP:"$p" -sTCP:LISTEN 2>/dev/null || true)"
       if [[ -n "$pids" ]]; then

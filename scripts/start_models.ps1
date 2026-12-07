@@ -37,7 +37,7 @@ $Services = @(
     @{ Name = "trainable_worker"; Venv = ".venv-trainable"; App = "workers.trainable_worker.app:app"; Host = "127.0.0.1"; Port = 8002; HealthPath = "/health" },
     @{ Name = "kronos_worker";    Venv = ".venv-kronos";    App = "workers.kronos_worker.app:app";    Host = "127.0.0.1"; Port = 8004; HealthPath = "/health" },
     @{ Name = "autogluon_worker"; Venv = ".venv-autogluon"; App = "workers.autogluon_worker.app:app"; Host = "127.0.0.1"; Port = 8006; HealthPath = "/health" },
-    @{ Name = "gateway";          Venv = ".venv-gateway";   App = "gateway.app:app";                  Host = "127.0.0.1"; Port = 8000; HealthPath = "/api/health" }
+    @{ Name = "gateway";          Venv = ".venv-gateway";   App = "gateway.app:app";                  Host = "127.0.0.1"; Port = 8800; HealthPath = "/api/health" }
 )
 
 if ($Stop) {
@@ -178,8 +178,17 @@ try {
 
     foreach ($svc in $Services) {
         if (Test-PortListening -HostAddr $svc.Host -Port $svc.Port) {
-            Write-Host "[start_models] Skipping $($svc.Name) — port $($svc.Port) already listening."
-            continue
+            $healthUrl = "http://$($svc.Host):$($svc.Port)$($svc.HealthPath)"
+            $alreadyHealthy = $false
+            try {
+                $response = Invoke-RestMethod -Uri $healthUrl -Method Get -TimeoutSec 2
+                $alreadyHealthy = $response.status -eq "ok"
+            } catch {}
+            if ($alreadyHealthy) {
+                Write-Host "[start_models] Skipping $($svc.Name) — already healthy on port $($svc.Port)."
+                continue
+            }
+            throw "Port $($svc.Port) is already in use, but $($svc.Name) failed its health check at $healthUrl."
         }
 
         $pyExe = Join-Path $PricePredRoot (Join-Path $svc.Venv "Scripts\python.exe")
@@ -231,7 +240,7 @@ try {
     if ($Detached -or (-not $Hold)) {
         $KeepAliveOnExit = $true
         $PidList = ($SpawnedProcesses | ForEach-Object { $_.Process.Id }) -join ", "
-        Write-Host "[start_models] QuantGlass 4-model stack ready on http://127.0.0.1:8000 (workers 8002, 8004, 8006)."
+        Write-Host "[start_models] QuantGlass 4-model stack ready on http://127.0.0.1:8800 (workers 8002, 8004, 8006)."
         if ($PidList) {
             Write-Host "[start_models] Spawned PIDs: $PidList"
         }
@@ -239,12 +248,12 @@ try {
     }
 
     try {
-        $Host.UI.RawUI.WindowTitle = "QuantGlass 4-Model Engine (8000 / 8002 / 8004 / 8006)"
+        $Host.UI.RawUI.WindowTitle = "QuantGlass 4-Model Engine (8800 / 8002 / 8004 / 8006)"
     } catch {}
 
     Write-Host ""
     Write-Host "============================================================" -ForegroundColor Cyan
-    Write-Host "QuantGlass 4-Model Engine Running (Gateway :8000 + Workers :8002/:8004/:8006)" -ForegroundColor Green
+    Write-Host "QuantGlass 4-Model Engine Running (Gateway :8800 + Workers :8002/:8004/:8006)" -ForegroundColor Green
     Write-Host "Press Q, Ctrl+C, or close this window to stop spawned services." -ForegroundColor Gray
     Write-Host "============================================================" -ForegroundColor Cyan
 

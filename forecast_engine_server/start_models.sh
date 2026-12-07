@@ -26,6 +26,7 @@ SERVICES=(
   "trainable_worker|.venv-trainable|workers.trainable_worker.app:app|8002|/health"
   "kronos_worker|.venv-kronos|workers.kronos_worker.app:app|8004|/health"
   "4blora_worker|.venv-blora|workers.4blora_worker.app:app|8008|/health"
+  "kit_worker|.venv-kit|workers.kit_worker.app:app|8010|/health"
   "autogluon_worker|.venv-autogluon|workers.autogluon_worker.app:app|8006|/health"
   "gateway|.venv-gateway|gateway.app:app|8800|/api/health"
 )
@@ -88,5 +89,5 @@ for entry in "${SERVICES[@]}"; do
   echo "[start_models.sh] HEALTH OK: $name ($url)"
 done
 
-echo "[start_models.sh] QuantGlass 5-model stack running (Gateway :8800, Workers :8002/:8004/:8006/:8008). Press Ctrl+C to stop."
+echo "[start_models.sh] QuantGlass 6-model stack running (Gateway :8800, Workers :8002/:8004/:8006/:8008/:8010). Press Ctrl+C to stop."
 wait

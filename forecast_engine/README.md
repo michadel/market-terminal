@@ -6,7 +6,7 @@ Optional AI probabilistic forecasting subsystem for `market-terminal`. Runs a Fa
 
 | Service | Environment | Port | Models |
 | :--- | :--- | :---: | :--- |
-| Gateway Control Plane | `.venv-gateway` | `8000` | Routing, DuckDB cache, VRAM arbiter |
+| Gateway Control Plane | `.venv-gateway` | `8800` | Routing, DuckDB cache, VRAM arbiter |
 | Trainable Worker | `.venv-trainable` | `8002` | `neuralforecast-nhits`, `darts-conformal` |
 | Kronos Worker | `.venv-kronos` | `8004` | `kronos-small` (`NeoQuasar/Kronos-small`) |
 | AutoGluon Worker | `.venv-autogluon` | `8006` | `autogluon-tabular` |

@@ -12,7 +12,7 @@
 flowchart LR
     UI["瀏覽器前端<br/>(app.js / charts.js)"] -->|"GET /api/qg/forecast/stream (SSE)"| S["server.py (:4173)"]
     UI -->|"GET /api/fib-entry"| S
-    S -->|"SSE Proxy (:8000)"| GW["QuantGlass Gateway (:8000)"]
+    S -->|"SSE Proxy (:8800)"| GW["QuantGlass Gateway (:8800)"]
     GW -->|"xLSTM / Darts"| W1["trainable_worker (:8002)"]
     GW -->|"Kronos-small"| W2["kronos_worker (:8004)"]
     GW -->|"AutoGluon"| W3["autogluon_worker (:8006)"]
@@ -33,7 +33,7 @@ flowchart LR
 | `neuralforecast-nhits` | 總經組 | `workers.trainable_worker.app:app` | `8002` | `.venv-trainable` | `cuda` | `1800 MB` | `xLSTM` (`mLSTM` 骨幹、`2` 層)、`input_size: 96`、`max_steps: 1000`、開啟 `use_conformal` 與 `use_macro_exog` |
 | `autogluon-tabular` | 總經組 | `workers.autogluon_worker.app:app` | `8006` | `.venv-autogluon` | `cpu` | `0 MB` | `presets: best_quality`、`time_limit: 30`、`context_length: 512`、開啟 `use_conformal` 與 `use_macro_exog` |
 
-Gateway 服務由 `.venv-gateway` 執行 `gateway.app:app`，監聽 `127.0.0.1:8000`（可透過環境變數 `QUANTGLASS_URL` 覆寫）。
+Gateway 服務由 `.venv-gateway` 執行 `gateway.app:app`，監聽 `127.0.0.1:8800`；Market Terminal 的代理目標可透過環境變數 `QUANTGLASS_URL` 覆寫。
 
 ---
 

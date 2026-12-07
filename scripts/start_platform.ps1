@@ -300,6 +300,6 @@ try {
             Write-Host "[start_platform] Stopping server.py (PID $($SpawnedProc.Id))..."
             Stop-Process -Id $SpawnedProc.Id -Force -ErrorAction SilentlyContinue
         }
-        Stop-ListenersOnPorts -TargetPorts @($Port, 8000, 8002, 8004, 8006)
+        Stop-ListenersOnPorts -TargetPorts @($Port, 8800, 8002, 8004, 8006)
     }
 }

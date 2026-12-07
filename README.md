@@ -86,7 +86,7 @@ python server.py --port 4173
   # 若無 NVIDIA GPU 可加掛 CPU 模式：
   # .\forecast_engine\scripts\setup_models.ps1 -CpuOnly
   ```
-  安裝後直接以 `start.bat` / `start.command` / `./start.sh` 或 `python server.py` 啟動時，系統會**自動於背景喚起** 4 個模型 Worker（`:8002`、`:8004`、`:8006`）與 Gateway（`:8000`），開啟頁面後自動串流預測；若需獨立啟動模型服務可執行 **`start_models.bat`**（Windows）或 **`./start_models.sh`**（macOS / Linux），若想停用自動啟動可加上 `--no-models`（PowerShell 為 `-NoModels`）。
+  安裝後直接以 `start.bat` / `start.command` / `./start.sh` 或 `python server.py` 啟動時，系統會**自動於背景喚起** 4 個模型 Worker（`:8002`、`:8004`、`:8006`）與 Gateway（`:8800`），開啟頁面後自動串流預測；若需獨立啟動模型服務可執行 **`start_models.bat`**（Windows）或 **`./start_models.sh`**（macOS / Linux），若想停用自動啟動可加上 `--no-models`（PowerShell 為 `-NoModels`）。
 
 - **macOS / Linux**：
   ```bash
@@ -102,7 +102,7 @@ python server.py --port 4173
 ## 核心特色
 
 1. **預測模組 × K 棒同圖整合**
-   - **QuantGlass 4 模型自動啟動與 SSE 串流**：偵測到 4 模型虛擬環境齊備時，後端與前端會自動喚起 Gateway (`:8000`) 並並行串流 K 棒基礎模型（`kronos-small`、`darts-conformal`）與總經／表格模型（`neuralforecast-nhits`、`autogluon-tabular`），支援 `10D / 20D / 30D / 60D / 90D` 預測天期並直接疊加於日／週／月 K 線右側。
+   - **QuantGlass 4 模型自動啟動與 SSE 串流**：偵測到 4 模型虛擬環境齊備時，後端與前端會自動喚起 Gateway (`:8800`) 並並行串流 K 棒基礎模型（`kronos-small`、`darts-conformal`）與總經／表格模型（`neuralforecast-nhits`、`autogluon-tabular`），支援 `10D / 20D / 30D / 60D / 90D` 預測天期並直接疊加於日／週／月 K 線右側。
    - **本地蒙地卡羅備援**：AI 引擎未啟動或手動切換 `MC` 時，於瀏覽器端依 `HV20` / `HV60` 波動率執行幾何布朗運動（GBM，`500 / 1000 / 2000` 條路徑）模擬，輸出 `q10–q90` 分位數扇形區間與終值直方圖。
    - **開倉價斐波那契參考**：結合 1 年起漲低點（Fib `0.0`）與分析師目標價／自訂目標價（Fib `1.0`），計算多層級斐波那契回撤與延伸網格並標記於主圖。
 
