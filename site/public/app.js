@@ -50,7 +50,8 @@
     streamQuantGlassForecast,
     computeGroupForecasts,
     formatPrice,
-    formatVolume
+    formatVolume,
+    assetDisplayName
   } = global.QuantData;
 
   const {
@@ -59,6 +60,42 @@
     MacroLineChart,
     renderMiniWeeklySparkline
   } = global.QuantCharts;
+
+  function t(key, vars, fb) {
+    if (global.QuantI18n && typeof global.QuantI18n.t === 'function') {
+      return global.QuantI18n.t(key, vars, fb);
+    }
+    if (typeof vars === 'string' && fb === undefined) return vars;
+    return typeof fb === 'string' ? fb : String(key || '');
+  }
+
+  function getModelDisplayLabel(m) {
+    if (!m) return '';
+    if (m.id === 'kronos-small') return t('models.kronosLabel', null, m.label || 'Kronos K線');
+    if (m.id === 'darts-conformal') return t('models.dartsLabel', null, m.label || 'Darts 保形');
+    if (m.id === 'neuralforecast-nhits') return t('models.xlstmLabel', null, m.label || 'xLSTM 總經');
+    if (m.id === 'autogluon-tabular') return t('models.autogluonLabel', null, m.label || 'AutoGluon 表格');
+    return m.label || m.shortName || m.id;
+  }
+
+  function getGroupDisplayLabel(gid, fallbackLabel) {
+    if (gid === 'composite') return t('models.compositeGroup', null, fallbackLabel || '綜合');
+    if (gid === 'tech') return t('models.techGroup', null, fallbackLabel || 'K棒');
+    if (gid === 'macro') return t('models.macroGroup', null, fallbackLabel || '總經');
+    return fallbackLabel || gid;
+  }
+
+  function syncDocumentSeoMeta() {
+    const titleVal = t('app.title', null, '跨資產決策終端');
+    if (typeof document !== 'undefined') {
+      document.title = titleVal;
+      const metaDesc = document.querySelector('meta[name="description"]');
+      if (metaDesc) {
+        const descVal = t('app.seoDescription', null, '');
+        if (descVal) metaDesc.setAttribute('content', descVal);
+      }
+    }
+  }
 
   const FORECAST_MODELS = Array.isArray(QG_MODELS) && QG_MODELS.length
     ? QG_MODELS
@@ -318,7 +355,7 @@
 
   const fgChart = new MacroLineChart(document.getElementById('fgChartCanvas'), {
     key: 'fg',
-    title: 'CNN 恐懼貪婪',
+    title: t('macro.cnnFearGreed', null, 'CNN 恐懼貪婪'),
     colorKey: 'accent',
     minFloor: 0,
     maxCeil: 100,
@@ -330,7 +367,7 @@
 
   const hdChart = new MacroLineChart(document.getElementById('hdChartCanvas'), {
     key: 'hd',
-    title: 'Fed 鷹鴿指數',
+    title: t('macro.fedHawkDove', null, 'Fed 鷹鴿指數'),
     colorKey: 'accent',
     zeroFill: true,
     includeRefInDomain: false,
@@ -361,7 +398,7 @@
 
   const tokenChart = new MacroLineChart(document.getElementById('tokenChartCanvas'), {
     key: 'token',
-    title: 'OpenRouter 用量',
+    title: t('macro.openRouterUsage', null, 'OpenRouter 用量'),
     colorKey: 'accent2',
     minFloor: 0,
     allowLogScale: true,
@@ -417,7 +454,7 @@
       const d = hasD ? Number(hd.changeSinceLastMeeting) : null;
       return {
         val,
-        delta: hasD ? `較上會 ${d >= 0 ? '+' : ''}${d.toFixed(2)}` : '--',
+        delta: hasD ? t('macro.vsLastMeeting', { val: `${d >= 0 ? '+' : ''}${d.toFixed(2)}` }, `較上會 ${d >= 0 ? '+' : ''}${d.toFixed(2)}`) : '--',
         cls: hasD ? (d >= 0 ? 'up' : 'down') : 'neu'
       };
     }
@@ -448,13 +485,13 @@
     if (key === 'token') {
       const tok = macro.openrouterTokens || {};
       const val = tok.ok && Number.isFinite(Number(tok.totalTrillions))
-        ? `${Number(tok.totalTrillions).toFixed(1)}T/週`
+        ? t('macro.weeklyTokens', { val: Number(tok.totalTrillions).toFixed(1) }, `${Number(tok.totalTrillions).toFixed(1)}T/週`)
         : '--';
       const hasD = tok.ok && Number.isFinite(Number(tok.wowPct));
       const d = hasD ? Number(tok.wowPct) : null;
       return {
         val,
-        delta: hasD ? `週變 ${d >= 0 ? '+' : ''}${d.toFixed(1)}%` : '--',
+        delta: hasD ? t('macro.weeklyWow', { val: `${d >= 0 ? '+' : ''}${d.toFixed(1)}` }, `週變 ${d >= 0 ? '+' : ''}${d.toFixed(1)}%`) : '--',
         cls: hasD ? (d >= 0 ? 'up' : 'down') : 'neu'
       };
     }
@@ -512,14 +549,14 @@
       macroModalChart.setData(src.points, extraOpts);
     } else {
       Object.assign(macroModalChart.opts, extraOpts);
-      macroModalChart.setStatus(src.statusText || '暫無資料');
+      macroModalChart.setStatus(src.statusText || t('charts.noDataShort', null, '暫無資料'));
     }
 
     const sumEl = document.getElementById('macroModalSummary');
     if (sumEl) {
       const st = macroModalChart.getSummary();
       if (!st) {
-        sumEl.innerHTML = '<span class="ms-item">暫無歷史序列資料</span>';
+        sumEl.innerHTML = `<span class="ms-item">${escapeHtml(t('charts.noHistorySeries', null, '暫無歷史序列資料'))}</span>`;
       } else {
         const fmt = src.opts.formatValue;
         const d1Cls = st.latestD1 === null ? '' : st.latestD1 >= 0 ? 'up' : 'down';
@@ -527,13 +564,13 @@
         const d1Pr = st.d1PctRank !== null ? `P${st.d1PctRank}` : '--';
         const d2Pr = st.d2PctRank !== null ? `P${st.d2PctRank}` : '--';
         sumEl.innerHTML = [
-          `<span class="ms-item">現值 <b>${fmt(st.lastVal)}</b></span>`,
-          `<span class="ms-item">區間高 <b>${fmt(st.dataMax)}</b> (${st.maxDate || '--'})</span>`,
-          `<span class="ms-item">區間低 <b>${fmt(st.dataMin)}</b> (${st.minDate || '--'})</span>`,
-          `<span class="ms-item">區間位階 <b>${st.valPosPct}%</b></span>`,
+          `<span class="ms-item">${escapeHtml(t('macro.curVal', null, '現值'))} <b>${fmt(st.lastVal)}</b></span>`,
+          `<span class="ms-item">${escapeHtml(t('macro.rangeHigh', null, '區間高'))} <b>${fmt(st.dataMax)}</b> (${st.maxDate || '--'})</span>`,
+          `<span class="ms-item">${escapeHtml(t('macro.rangeLow', null, '區間低'))} <b>${fmt(st.dataMin)}</b> (${st.minDate || '--'})</span>`,
+          `<span class="ms-item">${escapeHtml(t('macro.rangePos', null, '區間位階'))} <b>${st.valPosPct}%</b></span>`,
           `<span class="ms-item">d1 <b class="${d1Cls}">${formatMacroDeriv(st.latestD1)} / ${d1Pr}</b></span>`,
           `<span class="ms-item">d2 <b class="d2-col">${formatMacroDeriv(st.latestD2)} / ${d2Pr}</b></span>`,
-          `<span class="ms-item">動能 <b class="${rgCls}">${st.regime.text}</b></span>`
+          `<span class="ms-item">${escapeHtml(t('macro.momentum', null, '動能'))} <b class="${rgCls}">${escapeHtml(st.regime.text)}</b></span>`
         ].join('');
       }
     }
@@ -678,11 +715,11 @@
   function formatAgeZh(ms) {
     if (!Number.isFinite(ms) || ms < 0) return '';
     const mins = Math.floor(ms / 60000);
-    if (mins < 60) return `${Math.max(1, mins)} 分鐘`;
+    if (mins < 60) return t('health.minsUnit', { n: Math.max(1, mins) }, `${Math.max(1, mins)} 分鐘`);
     const hours = Math.floor(mins / 60);
-    if (hours < 48) return `${hours} 小時`;
+    if (hours < 48) return t('health.hoursUnit', { n: hours }, `${hours} 小時`);
     const days = Math.floor(hours / 24);
-    return `${days} 天`;
+    return t('health.daysUnit', { n: days }, `${days} 天`);
   }
 
   function setTsHealth(id, level, title) {
@@ -714,33 +751,35 @@
     if (state.offlineMode || isSimAsset) {
       criticalIssues.push({
         id: 'sim',
-        name: '報價與K線',
-        short: '報價(SIM備援)',
-        detail: '後端無法連線，已切換本地模擬資料'
+        name: t('health.quoteKLineName', null, '報價與K線'),
+        short: t('health.quoteSimShort', null, '報價(SIM備援)'),
+        detail: t('health.quoteSimDetail', null, '後端無法連線，已切換本地模擬資料')
       });
-      setTsHealth('tsDailyK', 'fallback', '本地模擬備援資料 (SIM)');
-      setTsHealth('tsWeeklyK', 'fallback', '本地模擬備援資料 (SIM)');
-      setTsHealth('tsPriceDesc', 'fallback', '本地模擬備援資料 (SIM)');
-      setTsHealth('tsCrossAsset', 'fallback', '跨資產使用模擬資料');
+      const simFb = t('health.simFallbackLabel', null, '本地模擬備援資料 (SIM)');
+      setTsHealth('tsDailyK', 'fallback', simFb);
+      setTsHealth('tsWeeklyK', 'fallback', simFb);
+      setTsHealth('tsPriceDesc', 'fallback', simFb);
+      setTsHealth('tsCrossAsset', 'fallback', t('health.crossSimDetail', null, '跨資產使用模擬資料'));
     } else {
       // Cross-asset quotes health
       if (hm.quotesOk === false) {
         warnIssues.push({
           id: 'quotes_fail',
-          name: '跨資產報價',
-          short: '跨資產(擷取失敗)',
-          detail: '無法取得跨資產即時報價'
+          name: t('health.crossAssetName', null, '跨資產報價'),
+          short: t('health.crossFailShort', null, '跨資產(擷取失敗)'),
+          detail: t('health.crossFailDetail', null, '無法取得跨資產即時報價')
         });
-        setTsHealth('tsCrossAsset', 'stale', '跨資產報價擷取失敗');
+        setTsHealth('tsCrossAsset', 'stale', t('health.crossFailDetail', null, '無法取得跨資產即時報價'));
       } else if (hm.quotesFetchedAtMs > 0 && now - hm.quotesFetchedAtMs > 15 * MIN) {
         const ageTxt = formatAgeZh(now - hm.quotesFetchedAtMs);
+        const crossStaleDetail = t('health.crossStaleDetail', { age: ageTxt }, `跨資產報價已 ${ageTxt} 未更新`);
         warnIssues.push({
           id: 'quotes_stale',
-          name: '跨資產報價',
-          short: `跨資產(${ageTxt}未更新)`,
-          detail: `跨資產報價已 ${ageTxt} 未更新`
+          name: t('health.crossAssetName', null, '跨資產報價'),
+          short: t('health.crossStaleShort', { age: ageTxt }, `跨資產(${ageTxt}未更新)`),
+          detail: crossStaleDetail
         });
-        setTsHealth('tsCrossAsset', 'stale', `跨資產報價已 ${ageTxt} 未更新`);
+        setTsHealth('tsCrossAsset', 'stale', crossStaleDetail);
       } else {
         setTsHealth('tsCrossAsset', 'ok', '');
       }
@@ -755,18 +794,18 @@
         let kMsg = '';
         if (Number.isFinite(mktMs) && now - mktMs > maxAge) {
           const ageTxt = formatAgeZh(now - mktMs);
-          kMsg = `${asset.symbol} 行情資料已 ${ageTxt} 未更新`;
+          kMsg = t('health.klineStaleApi', { symbol: asset.symbol, age: ageTxt }, `${asset.symbol} 行情資料已 ${ageTxt} 未更新`);
           kLevel = 'stale';
         } else if (hm.assetFetchedAtMs > 0 && now - hm.assetFetchedAtMs > 30 * MIN) {
           const ageTxt = formatAgeZh(now - hm.assetFetchedAtMs);
-          kMsg = `${asset.symbol} 前端快取已 ${ageTxt} 未重整`;
+          kMsg = t('health.klineStaleCache', { symbol: asset.symbol, age: ageTxt }, `${asset.symbol} 前端快取已 ${ageTxt} 未重整`);
           kLevel = 'stale';
         }
         if (kLevel === 'stale') {
           warnIssues.push({
             id: 'asset_stale',
-            name: `${asset.symbol} K線`,
-            short: `${asset.symbol}(過舊)`,
+            name: t('health.klineName', { symbol: asset.symbol }, `${asset.symbol} K線`),
+            short: t('health.klineStaleShort', { symbol: asset.symbol }, `${asset.symbol}(過舊)`),
             detail: kMsg
           });
         }
@@ -782,62 +821,100 @@
 
     // 2. Macro panels health
     if (hm.macroOk === false) {
+      const mFailDetail = t('health.macroFailDetail', null, '總經面板資料擷取失敗');
       warnIssues.push({
         id: 'macro_fail',
-        name: '總經面板',
-        short: '總經(擷取失敗)',
-        detail: '總經面板資料擷取失敗'
+        name: t('health.macroPanelName', null, '總經面板'),
+        short: t('health.macroFailShort', null, '總經(擷取失敗)'),
+        detail: mFailDetail
       });
-      setTsHealth('tsFearGreed', 'stale', '總經資料擷取失敗');
-      setTsHealth('tsHawkDove', 'stale', '總經資料擷取失敗');
-      setTsHealth('tsSpread', 'stale', '總經資料擷取失敗');
-      setTsHealth('tsToken', 'stale', '總經資料擷取失敗');
+      setTsHealth('tsFearGreed', 'stale', mFailDetail);
+      setTsHealth('tsHawkDove', 'stale', mFailDetail);
+      setTsHealth('tsSpread', 'stale', mFailDetail);
+      setTsHealth('tsToken', 'stale', mFailDetail);
     } else if (macro) {
       const macroClientStale = hm.macroFetchedAtMs > 0 && now - hm.macroFetchedAtMs > 30 * MIN;
       const macroClientAge = macroClientStale ? formatAgeZh(now - hm.macroFetchedAtMs) : '';
 
       const checkMacroEntry = (entry, label, maxAgeMs) => {
         if (!entry || !entry.ok) {
-          return { level: 'stale', detail: `${label} 讀取失敗` };
+          return { level: 'stale', detail: t('health.macroEntryFail', { label }, `${label} 讀取失敗`) };
         }
         if (entry.isFallback) {
           return {
             level: 'fallback',
-            detail: `${label} 改用 ${entry.sourceName || '備援來源'}（原 ${entry.fallbackFrom || '主來源'} 異常）`
+            detail: t(
+              'health.macroFallbackDetail',
+              {
+                label,
+                source: entry.sourceName || t('health.macroBackupDefault', null, '備援來源'),
+                from: entry.fallbackFrom || t('health.macroPrimaryDefault', null, '主來源')
+              },
+              `${label} 改用 ${entry.sourceName || '備援來源'}`
+            )
           };
         }
         const tsMs = parseTimestampMs(entry.updatedAtIso || entry.asOf || entry.weekDate);
         if (Number.isFinite(tsMs) && now - tsMs > maxAgeMs) {
           const ageTxt = formatAgeZh(now - tsMs);
-          return { level: 'stale', detail: `${label} 資料已 ${ageTxt} 未更新` };
+          return { level: 'stale', detail: t('health.macroEntryStale', { label, age: ageTxt }, `${label} 資料已 ${ageTxt} 未更新`) };
         }
         if (macroClientStale) {
-          return { level: 'stale', detail: `${label} 已 ${macroClientAge} 未重整` };
+          return { level: 'stale', detail: t('health.macroEntryCacheStale', { label, age: macroClientAge }, `${label} 已 ${macroClientAge} 未重整`) };
         }
         return { level: 'ok', detail: '' };
       };
 
-      const fgRes = checkMacroEntry(macro.fearGreed, '恐懼貪婪', 5 * DAY);
+      const fgLabel = t('macro.cnnFearGreed', null, '恐懼貪婪');
+      const fgRes = checkMacroEntry(macro.fearGreed, fgLabel, 5 * DAY);
       setTsHealth('tsFearGreed', fgRes.level, fgRes.detail);
       if (fgRes.level === 'stale') {
-        warnIssues.push({ id: 'fg_stale', name: '恐懼貪婪', short: '恐懼貪婪(過舊)', detail: fgRes.detail });
+        warnIssues.push({
+          id: 'fg_stale',
+          name: fgLabel,
+          short: t('health.staleSuffix', { label: fgLabel }, `${fgLabel}(過舊)`),
+          detail: fgRes.detail
+        });
       }
 
-      const hdRes = checkMacroEntry(macro.hawkDove, 'Fed 鷹鴿', 21 * DAY);
+      const hdLabel = t('macro.fedHawkDove', null, 'Fed 鷹鴿');
+      const hdRes = checkMacroEntry(macro.hawkDove, hdLabel, 21 * DAY);
       setTsHealth('tsHawkDove', hdRes.level, hdRes.detail);
       if (hdRes.level === 'stale') {
-        warnIssues.push({ id: 'hd_stale', name: 'Fed 鷹鴿', short: 'Fed鷹鴿(過舊)', detail: hdRes.detail });
+        warnIssues.push({
+          id: 'hd_stale',
+          name: hdLabel,
+          short: t('health.staleSuffix', { label: hdLabel }, `${hdLabel}(過舊)`),
+          detail: hdRes.detail
+        });
       }
 
-      const spRes = checkMacroEntry(macro.spread10y2y, '美債 10Y-2Y', 5 * DAY);
-      const fxRes = checkMacroEntry(macro.usdtwd, 'USD/TWD', 5 * DAY);
+      const spLabel = t('macro.yieldCurve', null, '美債 10Y-2Y');
+      const fxLabel = t('macro.usdTwd', null, 'USD/TWD');
+      const spRes = checkMacroEntry(macro.spread10y2y, spLabel, 5 * DAY);
+      const fxRes = checkMacroEntry(macro.usdtwd, fxLabel, 5 * DAY);
       if (spRes.level === 'fallback') {
-        criticalIssues.push({ id: 'spread_fb', name: '美債利差', short: '美債利差(Yahoo備援)', detail: spRes.detail });
+        criticalIssues.push({
+          id: 'spread_fb',
+          name: spLabel,
+          short: t('health.fbSuffix', { label: spLabel }, `${spLabel}(備援)`),
+          detail: spRes.detail
+        });
       } else if (spRes.level === 'stale') {
-        warnIssues.push({ id: 'spread_stale', name: '美債利差', short: '美債利差(過舊)', detail: spRes.detail });
+        warnIssues.push({
+          id: 'spread_stale',
+          name: spLabel,
+          short: t('health.staleSuffix', { label: spLabel }, `${spLabel}(過舊)`),
+          detail: spRes.detail
+        });
       }
       if (fxRes.level === 'stale') {
-        warnIssues.push({ id: 'fx_stale', name: 'USD/TWD', short: '匯率(過舊)', detail: fxRes.detail });
+        warnIssues.push({
+          id: 'fx_stale',
+          name: fxLabel,
+          short: t('health.staleSuffix', { label: fxLabel }, `${fxLabel}(過舊)`),
+          detail: fxRes.detail
+        });
       }
       const spreadPaneLevel = (spRes.level === 'fallback' || fxRes.level === 'fallback')
         ? 'fallback'
@@ -845,10 +922,16 @@
       const spreadPaneTitle = [spRes.detail, fxRes.detail].filter(Boolean).join('；');
       setTsHealth('tsSpread', spreadPaneLevel, spreadPaneTitle);
 
-      const tokRes = checkMacroEntry(macro.openrouterTokens, 'OpenRouter 用量', 16 * DAY);
+      const tokLabel = t('macro.openRouterUsage', null, 'OpenRouter 用量');
+      const tokRes = checkMacroEntry(macro.openrouterTokens, tokLabel, 16 * DAY);
       setTsHealth('tsToken', tokRes.level, tokRes.detail);
       if (tokRes.level === 'stale') {
-        warnIssues.push({ id: 'tok_stale', name: 'OpenRouter', short: 'OpenRouter(過舊)', detail: tokRes.detail });
+        warnIssues.push({
+          id: 'tok_stale',
+          name: 'OpenRouter',
+          short: t('health.staleSuffix', { label: 'OpenRouter' }, 'OpenRouter(過舊)'),
+          detail: tokRes.detail
+        });
       }
     }
 
@@ -856,18 +939,18 @@
     if (fc.qgStarting) {
       warnIssues.push({
         id: 'qg_starting',
-        name: 'QuantGlass 模型',
-        short: `模型啟動中(${fc.qgReadyCount}/${fc.qgTotalCount})`,
-        detail: `QuantGlass 模型服務啟動中 (${fc.qgReadyCount}/${fc.qgTotalCount} 就緒)`
+        name: t('health.qgModelName', null, 'QuantGlass 模型'),
+        short: t('health.qgStartingShort', { ready: fc.qgReadyCount, total: fc.qgTotalCount }, `模型啟動中(${fc.qgReadyCount}/${fc.qgTotalCount})`),
+        detail: t('health.qgStartingDetail', { ready: fc.qgReadyCount, total: fc.qgTotalCount }, `QuantGlass 模型服務啟動中 (${fc.qgReadyCount}/${fc.qgTotalCount} 就緒)`)
       });
     } else if (hm.qgCheckedOnce && !fc.qgOnline) {
       criticalIssues.push({
         id: 'qg_offline',
-        name: 'QuantGlass 模型',
-        short: '模型離線(MC備援)',
+        name: t('health.qgModelName', null, 'QuantGlass 模型'),
+        short: t('health.qgOfflineShort', null, '模型離線(MC備援)'),
         detail: fc.qgError && fc.qgError !== 'QuantGlass gateway offline'
-          ? `模型離線：${fc.qgError}（暫顯本地 MC 備援）`
-          : 'QuantGlass 模型服務離線，暫以本地 MC 備援'
+          ? t('health.qgOfflineDetail', { err: fc.qgError }, `模型離線：${fc.qgError}（暫顯本地 MC 備援）`)
+          : t('health.qgOfflineDefault', null, 'QuantGlass 模型服務離線，暫以本地 MC 備援')
       });
     } else if (fc.qgOnline && fc.qgWorkers) {
       const downWorkers = Object.entries(fc.qgWorkers)
@@ -876,9 +959,9 @@
       if (downWorkers.length) {
         warnIssues.push({
           id: 'qg_partial',
-          name: 'QuantGlass 子模型',
-          short: `子模型異常(${downWorkers.join(',')})`,
-          detail: `部分模型離線：${downWorkers.join(', ')}`
+          name: t('health.qgWorkerName', null, 'QuantGlass 子模型'),
+          short: t('health.qgWorkerShort', { workers: downWorkers.join(',') }, `子模型異常(${downWorkers.join(',')})`),
+          detail: t('health.qgWorkerDetail', { workers: downWorkers.join(', ') }, `部分模型離線：${downWorkers.join(', ')}`)
         });
       }
     }
@@ -888,16 +971,16 @@
       if (hm.fundamentalsMeta.isFallback) {
         criticalIssues.push({
           id: 'fund_fb',
-          name: 'PE 估值',
-          short: 'PE估值(yfinance備援)',
-          detail: 'Yahoo quoteSummary 失敗，已啟用 yfinance 備援'
+          name: t('health.peValName', null, 'PE 估值'),
+          short: t('health.peFbShort', null, 'PE估值(yfinance備援)'),
+          detail: t('health.peFbDetail', null, 'Yahoo quoteSummary 失敗，已啟用 yfinance 備援')
         });
       } else if (hm.fundamentalsMeta.isStaleCache) {
         warnIssues.push({
           id: 'fund_stale',
-          name: 'PE 估值',
-          short: 'PE估值(舊快取)',
-          detail: 'PE 估值目前使用過期快取資料'
+          name: t('health.peValName', null, 'PE 估值'),
+          short: t('health.peStaleShort', null, 'PE估值(舊快取)'),
+          detail: t('health.peStaleDetail', null, 'PE 估值目前使用過期快取資料')
         });
       }
     }
@@ -906,16 +989,16 @@
       if (hm.fibMeta.analystFallback) {
         criticalIssues.push({
           id: 'fib_fb',
-          name: '分析師目標價',
-          short: '目標價(yfinance備援)',
-          detail: '分析師目標價已啟用 yfinance 備援'
+          name: t('health.targetPriceName', null, '分析師目標價'),
+          short: t('health.targetFbShort', null, '目標價(yfinance備援)'),
+          detail: t('health.targetFbDetail', null, '分析師目標價已啟用 yfinance 備援')
         });
       } else if (hm.fibMeta.analystStaleCache) {
         warnIssues.push({
           id: 'fib_stale',
-          name: '分析師目標價',
-          short: '目標價(舊快取)',
-          detail: '分析師目標價目前使用過期快取資料'
+          name: t('health.targetPriceName', null, '分析師目標價'),
+          short: t('health.targetStaleShort', null, '目標價(舊快取)'),
+          detail: t('health.targetStaleDetail', null, '分析師目標價目前使用過期快取資料')
         });
       }
     }
@@ -953,8 +1036,8 @@
     const canStartQg = hm.qgCheckedOnce && !fc.qgOnline && !fc.qgStarting;
     popover.innerHTML = `
       <div class="nh-pop-head">
-        <span>系統與資料狀態 (${allIssues.length})</span>
-        <span>${isCritical ? '異常/備援中' : '資料偏舊'}</span>
+        <span>${escapeHtml(t('health.issuesTitle', { count: allIssues.length }, `系統與資料狀態 (${allIssues.length})`))}</span>
+        <span>${escapeHtml(isCritical ? t('health.statusCritical', null, '異常/備援中') : t('health.statusStale', null, '資料偏舊'))}</span>
       </div>
       <div class="nh-pop-list">
         ${allIssues.map((it) => `
@@ -968,8 +1051,8 @@
         `).join('')}
       </div>
       <div class="nh-pop-actions">
-        ${canStartQg ? '<button type="button" class="nh-pop-btn" data-nh-action="start-qg">啟動模型</button>' : ''}
-        <button type="button" class="nh-pop-btn" data-nh-action="refresh">重整資料</button>
+        ${canStartQg ? `<button type="button" class="nh-pop-btn" data-nh-action="start-qg">${escapeHtml(t('health.startModelBtn', null, '啟動模型'))}</button>` : ''}
+        <button type="button" class="nh-pop-btn" data-nh-action="refresh">${escapeHtml(t('health.refreshDataBtn', null, '重整資料'))}</button>
       </div>
     `;
   }
@@ -979,7 +1062,7 @@
     const sign = asset.chg >= 0 ? '+' : '';
     document.getElementById('activeQuoteBar').innerHTML = `
       <span class="aq-sym">${escapeHtml(asset.symbol)}</span>
-      <span class="aq-name">${escapeHtml(asset.name)}</span>
+      <span class="aq-name">${escapeHtml(assetDisplayName(asset))}</span>
       <b>${formatPrice(asset.stats.spot, asset.decimals, asset.tick)}</b>
       <span class="${cls}">${sign}${asset.chgPct.toFixed(2)}%</span>
     `;
@@ -997,7 +1080,7 @@
 
   function renderQuoteNotFound(sym) {
     document.getElementById('activeQuoteBar').innerHTML = `
-      <span class="down">查無標的 ${escapeHtml(sym)}</span>
+      <span class="down">${escapeHtml(t('watchlist.notFound', { symbol: sym }, `查無標的 ${sym}`))}</span>
     `;
   }
 
@@ -1006,12 +1089,14 @@
     if (!btn) return;
     if (!state.symbol) {
       btn.disabled = true;
-      btn.textContent = '加入當前標的';
+      btn.textContent = t('watchlist.addCurrent', null, '加入當前標的');
       return;
     }
     const exists = state.watchlist.some((it) => it.symbol === state.symbol);
     btn.disabled = false;
-    btn.textContent = exists ? `${state.symbol} 已在自選` : `加入 ${state.symbol}`;
+    btn.textContent = exists
+      ? t('watchlist.inWatchlist', { symbol: state.symbol }, `${state.symbol} 已在自選`)
+      : t('watchlist.addCurrentWithSymbol', { symbol: state.symbol }, `加入 ${state.symbol}`);
   }
 
   function renderEmptyWorkspace() {
@@ -1021,7 +1106,7 @@
     const input = document.getElementById('symbolInput');
     if (input) input.value = '';
     const aq = document.getElementById('activeQuoteBar');
-    if (aq) aq.innerHTML = '<span class="neu">未選擇標的 · 請輸入代碼或從左側自選股選取</span>';
+    if (aq) aq.innerHTML = `<span class="neu">${escapeHtml(t('watchlist.emptyQuoteHint', null, '未選擇標的 · 請輸入代碼或從左側自選股選取'))}</span>`;
 
     ['dailySymbolTag', 'weeklySymbolTag', 'descSub'].forEach((id) => {
       const el = document.getElementById(id);
@@ -1043,14 +1128,15 @@
 
     const dOhlcv = document.getElementById('dailyOhlcv');
     const wOhlcv = document.getElementById('weeklyOhlcv');
-    if (dOhlcv) dOhlcv.innerHTML = '<div class="ohlcv-row"><span class="neu">尚未載入標的</span></div>';
-    if (wOhlcv) wOhlcv.innerHTML = '<div class="ohlcv-row"><span class="neu">尚未載入標的</span></div>';
+    const noSymHtml = `<div class="ohlcv-row"><span class="neu">${escapeHtml(t('watchlist.noLoadedSymbol', null, '尚未載入標的'))}</span></div>`;
+    if (dOhlcv) dOhlcv.innerHTML = noSymHtml;
+    if (wOhlcv) wOhlcv.innerHTML = noSymHtml;
 
     const zStrip = document.getElementById('zscoreStrip');
     if (zStrip) zStrip.innerHTML = '';
     const pdNarr = document.getElementById('priceDescNarrative');
     if (pdNarr) {
-      pdNarr.innerHTML = '<div class="pd-empty">請於上方輸入標的或從左側自選股點選，載入後將自動產生現價、估值分位、日週 MACD 與預測情境摘要。</div>';
+      pdNarr.innerHTML = `<div class="pd-empty">${escapeHtml(t('watchlist.emptyDescGuide', null, '請於上方輸入標的或從左側自選股點選，載入後將自動產生現價、估值分位、日週 MACD 與預測情境摘要。'))}</div>`;
     }
 
     const fibBadge = document.getElementById('fibStatusBadge');
@@ -1094,20 +1180,20 @@
     if (wTag) wTag.hidden = !isSim;
   }
 
-  const CNN_RATING_ZH = {
-    'extreme fear': '極度恐懼',
-    fear: '恐懼',
-    neutral: '中性',
-    greed: '貪婪',
-    'extreme greed': '極度貪婪'
+  const CNN_RATING_KEYS = {
+    'extreme fear': ['macro.extremeFear', '極度恐懼'],
+    fear: ['macro.fear', '恐懼'],
+    neutral: ['macro.neutral', '中性'],
+    greed: ['macro.greed', '貪婪'],
+    'extreme greed': ['macro.extremeGreed', '極度貪婪']
   };
 
-  const HD_STANCE_ZH = {
-    鹰: '鷹',
-    偏鹰: '偏鷹',
-    中性: '中性',
-    偏鸽: '偏鴿',
-    鸽: '鴿'
+  const HD_STANCE_KEYS = {
+    鹰: ['macro.hawk', '鷹'],
+    偏鹰: ['macro.leanHawk', '偏鷹'],
+    中性: ['macro.neutral', '中性'],
+    偏鸽: ['macro.leanDove', '偏鴿'],
+    鸽: ['macro.dove', '鴿']
   };
 
   function renderAllMacroCharts() {
@@ -1122,7 +1208,7 @@
   function renderMacroWidgets() {
     const macro = state.macroData || MACRO_SNAPSHOT;
     const loaded = Boolean(state.macroData);
-    const emptyMsg = loaded ? '暫無資料' : '載入中…';
+    const emptyMsg = loaded ? t('charts.noDataShort', null, '暫無資料') : t('common.loading', null, '載入中…');
 
     // 1. CNN Fear & Greed
     const fg = macro.fearGreed || {};
@@ -1134,9 +1220,10 @@
     if (fg.ok && Number.isFinite(Number(fg.value))) {
       const val = Number(fg.value);
       const ratingKey = String(fg.rating || '').toLowerCase();
-      const ratingZh = CNN_RATING_ZH[ratingKey] || fg.rating || '';
+      const ratingEntry = CNN_RATING_KEYS[ratingKey];
+      const ratingLoc = ratingEntry ? t(ratingEntry[0], null, ratingEntry[1]) : (fg.rating || '');
       if (fgValEl) fgValEl.textContent = val.toFixed(0);
-      if (fgLabelEl) fgLabelEl.textContent = ratingZh ? `${ratingZh} · ${val.toFixed(1)}` : `${val.toFixed(1)} / 100`;
+      if (fgLabelEl) fgLabelEl.textContent = ratingLoc ? `${ratingLoc} · ${val.toFixed(1)}` : `${val.toFixed(1)} / 100`;
       if (fgDeltaEl) {
         if (Number.isFinite(Number(fg.delta1d))) {
           const d = Number(fg.delta1d);
@@ -1172,7 +1259,7 @@
       }
     } else {
       if (fgValEl) fgValEl.textContent = '--';
-      if (fgLabelEl) fgLabelEl.textContent = loaded ? '讀取失敗' : '載入中';
+      if (fgLabelEl) fgLabelEl.textContent = loaded ? t('macro.loadFail', null, '讀取失敗') : t('charts.loading', null, '載入中');
       if (fgDeltaEl) {
         fgDeltaEl.textContent = '--';
         fgDeltaEl.className = 'pane-tag mono';
@@ -1192,7 +1279,8 @@
     if (hd.ok && Number.isFinite(Number(hd.value))) {
       const val = Number(hd.value);
       const rawStance = String(hd.stance || '').trim();
-      const stanceText = HD_STANCE_ZH[rawStance] || rawStance;
+      const stanceEntry = HD_STANCE_KEYS[rawStance];
+      const stanceText = stanceEntry ? t(stanceEntry[0], null, stanceEntry[1]) : rawStance;
       const stance = stanceText ? ` ${stanceText}` : '';
       if (hdScoreEl) hdScoreEl.textContent = `${val >= 0 ? '+' : ''}${val.toFixed(2)}${stance}`;
       if (tsHdEl && hd.updatedAt) tsHdEl.textContent = hd.updatedAt;
@@ -1317,12 +1405,12 @@
     const tokTopEl = document.getElementById('tokTop');
     const tsTokEl = document.getElementById('tsToken');
     if (tok.ok && Number.isFinite(Number(tok.totalTrillions))) {
-      if (tokWeeklyEl) tokWeeklyEl.textContent = `${Number(tok.totalTrillions).toFixed(1)}T/週`;
+      if (tokWeeklyEl) tokWeeklyEl.textContent = t('macro.weeklyTokens', { val: Number(tok.totalTrillions).toFixed(1) }, `${Number(tok.totalTrillions).toFixed(1)}T/週`);
       if (tsTokEl && tok.updatedAt) tsTokEl.textContent = tok.updatedAt;
       if (tokWowEl) {
         if (Number.isFinite(Number(tok.wowPct))) {
           const w = Number(tok.wowPct);
-          tokWowEl.textContent = `週變 ${w >= 0 ? '+' : ''}${w.toFixed(1)}%`;
+          tokWowEl.textContent = t('macro.weeklyWow', { val: `${w >= 0 ? '+' : ''}${w.toFixed(1)}` }, `週變 ${w >= 0 ? '+' : ''}${w.toFixed(1)}%`);
           tokWowEl.className = `tok-wow ${w >= 0 ? 'up' : 'down'}`;
         } else {
           tokWowEl.textContent = '--';
@@ -1375,16 +1463,18 @@
       const mSign = a && a.monthChgPct >= 0 ? '+' : '';
       const activeCls = cfg.symbol === state.symbol ? 'active' : '';
       const priceText = showPrice ? formatPrice(a.stats.spot, a.decimals, a.tick) : '…';
+      const wLbl = escapeHtml(t('crossAsset.weekShort', null, '週'));
+      const mLbl = escapeHtml(t('crossAsset.monthShort', null, '月'));
       const wmHtml = showSpark
-        ? `<span class="${wCls}"><i>週</i>${wSign}${a.weekChgPct.toFixed(1)}%</span>
-           <span class="${mCls}"><i>月</i>${mSign}${a.monthChgPct.toFixed(1)}%</span>`
-        : `<span class="neu"><i>週</i>--</span><span class="neu"><i>月</i>--</span>`;
+        ? `<span class="${wCls}"><i>${wLbl}</i>${wSign}${a.weekChgPct.toFixed(1)}%</span>
+           <span class="${mCls}"><i>${mLbl}</i>${mSign}${a.monthChgPct.toFixed(1)}%</span>`
+        : `<span class="neu"><i>${wLbl}</i>--</span><span class="neu"><i>${mLbl}</i>--</span>`;
       return `
         <button type="button" class="ticker-cell ${activeCls}" data-sym="${cfg.symbol}">
           <div class="tk-row-top">
             <span class="tk-left">
               <span class="tk-code">${cfg.symbol}</span>
-              <span class="tk-name">${cfg.name}</span>
+              <span class="tk-name">${escapeHtml(assetDisplayName(cfg))}</span>
             </span>
             <span class="tk-price">${priceText}</span>
           </div>
@@ -1456,6 +1546,9 @@
         loadMarginBalance(loaded);
       }
       evaluateAndRenderHealth();
+      if (window.WatchlistNews && typeof window.WatchlistNews.onActiveSymbolChanged === 'function') {
+        window.WatchlistNews.onActiveSymbolChanged(state.symbol);
+      }
     };
 
     const res = await fetchLiveChartAsset(norm);
@@ -1642,28 +1735,38 @@
   }
 
   function _describeMacdState(bars, cfg) {
-    if (!Array.isArray(bars) || bars.length < 28) return '資料不足';
+    if (!Array.isArray(bars) || bars.length < 28) return escapeHtml(t('narrative.macdInsufficient', null, '資料不足'));
     const m = calcMACD(bars, cfg.macdFast || 12, cfg.macdSlow || 26, cfg.macdSignal || 9);
     const i = bars.length - 1;
     const dif = m.dif[i];
     const dea = m.dea[i];
     const hist = m.hist[i];
     const prevHist = m.hist[i - 1];
-    if (!Number.isFinite(dif) || !Number.isFinite(dea) || !Number.isFinite(hist)) return '資料不足';
+    if (!Number.isFinite(dif) || !Number.isFinite(dea) || !Number.isFinite(hist)) return escapeHtml(t('narrative.macdInsufficient', null, '資料不足'));
 
-    const axis = dif >= 0 && dea >= 0 ? '零軸上' : dif < 0 && dea < 0 ? '零軸下' : '零軸附近';
+    const axis = dif >= 0 && dea >= 0
+      ? t('narrative.axisAbove', null, '零軸上')
+      : dif < 0 && dea < 0
+        ? t('narrative.axisBelow', null, '零軸下')
+        : t('narrative.axisNear', null, '零軸附近');
     let momentum = '';
     if (Number.isFinite(prevHist)) {
-      if (prevHist <= 0 && hist > 0) momentum = '金叉翻多';
-      else if (prevHist >= 0 && hist < 0) momentum = '死叉轉空';
-      else if (hist >= 0) momentum = hist >= prevHist ? '多頭增強' : '多頭收斂';
-      else momentum = hist <= prevHist ? '空頭擴大' : '空頭收斂';
+      if (prevHist <= 0 && hist > 0) momentum = t('narrative.goldenCross', null, '金叉翻多');
+      else if (prevHist >= 0 && hist < 0) momentum = t('narrative.deathCross', null, '死叉轉空');
+      else if (hist >= 0) momentum = hist >= prevHist ? t('narrative.bullExpand', null, '多頭增強') : t('narrative.bullFade', null, '多頭收斂');
+      else momentum = hist <= prevHist ? t('narrative.bearExpand', null, '空頭擴大') : t('narrative.bearFade', null, '空頭收斂');
     } else {
-      momentum = hist >= 0 ? '偏多' : '偏空';
+      momentum = hist >= 0 ? t('narrative.biasBull', null, '偏多') : t('narrative.biasBear', null, '偏空');
     }
     const cls = hist >= 0 ? 'up' : 'down';
     const sign = hist >= 0 ? '+' : '';
-    return `${axis}<span class="${cls}">${momentum}</span>（柱 <span class="pd-hl ${cls}">${sign}${hist.toFixed(2)}</span>）`;
+    const detail = escapeHtml(
+      t('narrative.macdDetail', { axis: '__AXIS__', momentum: '__MOM__', hist: '__HIST__' }, '{axis}{momentum}（柱 {hist}）')
+    )
+      .replace('__AXIS__', escapeHtml(axis))
+      .replace('__MOM__', `<span class="${cls}">${escapeHtml(momentum)}</span>`)
+      .replace('__HIST__', `<span class="pd-hl ${cls}">${sign}${hist.toFixed(2)}</span>`);
+    return detail;
   }
 
   function _computePeSummary(asset, spot) {
@@ -1708,11 +1811,11 @@
 
   function _peZoneLabel(pctRank) {
     if (!Number.isFinite(pctRank)) return '';
-    if (pctRank < 20) return '低估區';
-    if (pctRank < 40) return '合理偏低';
-    if (pctRank <= 60) return '合理中樞';
-    if (pctRank <= 80) return '偏高區間';
-    return '高估區';
+    if (pctRank < 20) return t('narrative.zoneUndervalued', null, '低估區');
+    if (pctRank < 40) return t('narrative.zoneModLow', null, '合理偏低');
+    if (pctRank <= 60) return t('narrative.zoneFair', null, '合理中樞');
+    if (pctRank <= 80) return t('narrative.zoneModHigh', null, '偏高區間');
+    return t('narrative.zoneOvervalued', null, '高估區');
   }
 
   function _fmtSignedPctHtml(pct) {
@@ -1730,26 +1833,58 @@
 
     if (!fc.useMcFallback && latestForecastPayload && latestForecastPayload.mode === 'qg' && latestForecastPayload.groups) {
       const groups = latestForecastPayload.groups;
-      const focusGrp = groups[fc.activeGroup] && groups[fc.activeGroup].activeCount > 0
-        ? groups[fc.activeGroup]
-        : groups.composite;
+      const focusKey = groups[fc.activeGroup] && groups[fc.activeGroup].activeCount > 0 ? fc.activeGroup : 'composite';
+      const focusGrp = groups[focusKey];
       if (focusGrp && focusGrp.activeCount > 0 && Array.isArray(focusGrp.summary) && focusGrp.summary.length) {
         const p50 = getRow(focusGrp.summary, 'P50');
         const p90 = getRow(focusGrp.summary, 'P90');
         const p10 = getRow(focusGrp.summary, 'P10');
-        const grpName = focusGrp.label || '綜合';
-        let txt = `未來 <span class="pd-hl">${horizon} 日</span>（QuantGlass ${grpName}，${focusGrp.activeCount} 模）：中性情境 P50 看 <span class="pd-hl">${fmtP(p50 && p50.price)}</span>（${_fmtSignedPctHtml(p50 && p50.pct)}），樂觀 P90 上看 <span class="pd-hl">${fmtP(p90 && p90.price)}</span>（${_fmtSignedPctHtml(p90 && p90.pct)}），保守 P10 下看 <span class="pd-hl">${fmtP(p10 && p10.price)}</span>（${_fmtSignedPctHtml(p10 && p10.pct)}）`;
+        const grpName = getGroupDisplayLabel(focusKey, focusGrp.label || '綜合');
 
+        let compareHtml = '';
         const techGrp = groups.tech;
         const macroGrp = groups.macro;
         if (techGrp && techGrp.activeCount > 0 && macroGrp && macroGrp.activeCount > 0) {
           const t50 = getRow(techGrp.summary, 'P50');
           const m50 = getRow(macroGrp.summary, 'P50');
           if (t50 && m50) {
-            txt += `；分組對比方面，K棒組 P50 為 <span class="pd-hl">${fmtP(t50.price)}</span>（${_fmtSignedPctHtml(t50.pct)}），總經組 P50 為 <span class="pd-hl">${fmtP(m50.price)}</span>（${_fmtSignedPctHtml(m50.pct)}）`;
+            compareHtml = escapeHtml(
+              t('narrative.fcGroupCompare', { t50: '__T50__', t50Pct: '__T50PCT__', m50: '__M50__', m50Pct: '__M50PCT__' }, '；分組對比方面，K棒組 P50 為 {t50}（{t50Pct}），總經組 P50 為 {m50}（{m50Pct}）')
+            )
+              .replace('__T50__', `<span class="pd-hl">${escapeHtml(fmtP(t50.price))}</span>`)
+              .replace('__T50PCT__', _fmtSignedPctHtml(t50.pct))
+              .replace('__M50__', `<span class="pd-hl">${escapeHtml(fmtP(m50.price))}</span>`)
+              .replace('__M50PCT__', _fmtSignedPctHtml(m50.pct));
           }
         }
-        return `${txt}。`;
+
+        return escapeHtml(
+          t(
+            'narrative.fcQuantGlass',
+            {
+              horizon: '__HOR__',
+              group: '__GRP__',
+              count: String(focusGrp.activeCount),
+              p50: '__P50__',
+              p50Pct: '__P50PCT__',
+              p90: '__P90__',
+              p90Pct: '__P90PCT__',
+              p10: '__P10__',
+              p10Pct: '__P10PCT__',
+              compare: '__CMP__'
+            },
+            '未來 {horizon} 日（QuantGlass {group}，{count} 模）：中性情境 P50 看 {p50}（{p50Pct}），樂觀 P90 上看 {p90}（{p90Pct}），保守 P10 下看 {p10}（{p10Pct}）{compare}。'
+          )
+        )
+          .replace('__HOR__', `<span class="pd-hl">${escapeHtml(String(horizon))}</span>`)
+          .replace('__GRP__', escapeHtml(grpName))
+          .replace('__P50__', `<span class="pd-hl">${escapeHtml(fmtP(p50 && p50.price))}</span>`)
+          .replace('__P50PCT__', _fmtSignedPctHtml(p50 && p50.pct))
+          .replace('__P90__', `<span class="pd-hl">${escapeHtml(fmtP(p90 && p90.price))}</span>`)
+          .replace('__P90PCT__', _fmtSignedPctHtml(p90 && p90.pct))
+          .replace('__P10__', `<span class="pd-hl">${escapeHtml(fmtP(p10 && p10.price))}</span>`)
+          .replace('__P10PCT__', _fmtSignedPctHtml(p10 && p10.pct))
+          .replace('__CMP__', compareHtml);
       }
     }
 
@@ -1758,10 +1893,35 @@
       const p90 = getRow(latestForecastPayload.summary, 'P90');
       const p10 = getRow(latestForecastPayload.summary, 'P10');
       const volLbl = (state.mcVolMode || 'hv20').toUpperCase();
-      return `未來 <span class="pd-hl">${horizon} 日</span>（本地 MC・${volLbl}）：中性情境 P50 預估 <span class="pd-hl">${fmtP(p50 && p50.price)}</span>（${_fmtSignedPctHtml(p50 && p50.pct)}），樂觀 P90 上看 <span class="pd-hl">${fmtP(p90 && p90.price)}</span>（${_fmtSignedPctHtml(p90 && p90.pct)}），保守 P10 下看 <span class="pd-hl">${fmtP(p10 && p10.price)}</span>（${_fmtSignedPctHtml(p10 && p10.pct)}）。`;
+      return escapeHtml(
+        t(
+          'narrative.fcLocalMc',
+          {
+            horizon: '__HOR__',
+            vol: '__VOL__',
+            p50: '__P50__',
+            p50Pct: '__P50PCT__',
+            p90: '__P90__',
+            p90Pct: '__P90PCT__',
+            p10: '__P10__',
+            p10Pct: '__P10PCT__'
+          },
+          '未來 {horizon} 日（本地 MC・{vol}）：中性情境 P50 預估 {p50}（{p50Pct}），樂觀 P90 上看 {p90}（{p90Pct}），保守 P10 下看 {p10}（{p10Pct}）。'
+        )
+      )
+        .replace('__HOR__', `<span class="pd-hl">${escapeHtml(String(horizon))}</span>`)
+        .replace('__VOL__', escapeHtml(volLbl))
+        .replace('__P50__', `<span class="pd-hl">${escapeHtml(fmtP(p50 && p50.price))}</span>`)
+        .replace('__P50PCT__', _fmtSignedPctHtml(p50 && p50.pct))
+        .replace('__P90__', `<span class="pd-hl">${escapeHtml(fmtP(p90 && p90.price))}</span>`)
+        .replace('__P90PCT__', _fmtSignedPctHtml(p90 && p90.pct))
+        .replace('__P10__', `<span class="pd-hl">${escapeHtml(fmtP(p10 && p10.price))}</span>`)
+        .replace('__P10PCT__', _fmtSignedPctHtml(p10 && p10.pct));
     }
 
-    return `未來 <span class="pd-hl">${horizon} 日</span>預測情境計算中…`;
+    return escapeHtml(
+      t('narrative.fcCalculating', { horizon: '__HOR__' }, '未來 {horizon} 日預測情境計算中…')
+    ).replace('__HOR__', `<span class="pd-hl">${escapeHtml(String(horizon))}</span>`);
   }
 
   async function loadFundamentals(asset) {
@@ -1860,7 +2020,7 @@
           <span class="z-m">${formatPrice(s.vwap20, d, tk)}</span>
         </div>
         <div class="z-item" data-spot-sensitive="1">
-          <span class="z-k">${s.sampleSize}D 分位</span>
+          <span class="z-k">${escapeHtml(t('narrative.sampleRank', { n: s.sampleSize }, `${s.sampleSize}D 分位`))}</span>
           <span class="z-v">${s.rangePct.toFixed(1)}%</span>
           <span class="z-m">${formatPrice(s.lo120, d, tk)}–${formatPrice(s.hi120, d, tk)}</span>
         </div>
@@ -1873,36 +2033,55 @@
     const monthPctHtml = _fmtSignedPctHtml(asset.monthChgPct);
 
     // Entry distance clause
-    let entryClause = '參考開倉價尚待計算';
+    let entryClauseHtml = escapeHtml(t('narrative.entryPending', null, '參考開倉價尚待計算'));
     if (activeFibData && activeFibData.symbol === asset.symbol) {
       if (activeFibData.status === 'ok' && Number.isFinite(Number(activeFibData.recommended_entry_price))) {
         const recP = Number(activeFibData.recommended_entry_price);
         const dist = Number(activeFibData.distance_to_spot_pct);
         const diffAbs = s.spot - recP;
-        const relTxt = diffAbs >= 0
-          ? `現價高於開倉價 <span class="pd-hl up">+${formatPrice(Math.abs(diffAbs), d, tk)}</span>（距開倉 <span class="pd-hl">${Math.abs(dist).toFixed(2)}%</span>）`
-          : `現價低於開倉價 <span class="pd-hl down">-${formatPrice(Math.abs(diffAbs), d, tk)}</span>（距開倉 <span class="pd-hl">${Math.abs(dist).toFixed(2)}%</span>）`;
-        entryClause = `參考開倉價 <span class="pd-hl">${formatPrice(recP, d, tk)}</span>，${relTxt}`;
+        const diffStr = formatPrice(Math.abs(diffAbs), d, tk);
+        const distStr = Math.abs(dist).toFixed(2);
+        const relHtml = diffAbs >= 0
+          ? escapeHtml(t('narrative.aboveEntry', { diff: '__DIFF__', dist: '__DIST__' }, '現價高於開倉價 {diff}（距開倉 {dist}%）'))
+              .replace('__DIFF__', `<span class="pd-hl up">+${escapeHtml(diffStr)}</span>`)
+              .replace('__DIST__', `<span class="pd-hl">${escapeHtml(distStr)}</span>`)
+          : escapeHtml(t('narrative.belowEntry', { diff: '__DIFF__', dist: '__DIST__' }, '現價低於開倉價 {diff}（距開倉 {dist}%）'))
+              .replace('__DIFF__', `<span class="pd-hl down">-${escapeHtml(diffStr)}</span>`)
+              .replace('__DIST__', `<span class="pd-hl">${escapeHtml(distStr)}</span>`);
+        entryClauseHtml = escapeHtml(t('narrative.entrySummary', { price: '__PRICE__', rel: '__REL__' }, '參考開倉價 {price}，{rel}'))
+          .replace('__PRICE__', `<span class="pd-hl">${escapeHtml(formatPrice(recP, d, tk))}</span>`)
+          .replace('__REL__', relHtml);
       } else if (activeFibData.status === 'needs_target') {
-        entryClause = '尚無分析師目標價（可於上方手動填入以推算開倉價）';
+        entryClauseHtml = escapeHtml(t('narrative.noAnalystTarget', null, '尚無分析師目標價（可於上方手動填入以推算開倉價）'));
       } else if (activeFibData.status === 'invalid_range') {
-        entryClause = '目標價須高於起漲價位方可計算開倉價';
+        entryClauseHtml = escapeHtml(t('narrative.targetMustExceedBase', null, '目標價須高於起漲價位方可計算開倉價'));
       }
     }
 
     // PE & percentile clause
     const peInfo = _computePeSummary(asset, s.spot);
-    let peClause = '';
+    let peClauseHtml = '';
     if (peInfo.hasPe) {
       const avgStr = Number.isFinite(peInfo.avgPe) ? `${peInfo.avgPe.toFixed(1)}x` : '--';
       const curStr = Number.isFinite(peInfo.curPe) ? `${peInfo.curPe.toFixed(1)}x` : '--';
       const fwdStr = Number.isFinite(peInfo.fwdPe) ? `${peInfo.fwdPe.toFixed(1)}x` : '--';
-      const prStr = Number.isFinite(peInfo.pctRank)
-        ? `PR <span class="pd-hl accent-val">${peInfo.pctRank.toFixed(0)}%</span>（${_peZoneLabel(peInfo.pctRank)}）`
+      const prHtml = Number.isFinite(peInfo.pctRank)
+        ? escapeHtml(t('narrative.prPart', { pct: '__PCT__', zone: '__ZONE__' }, 'PR {pct}%（{zone}）'))
+            .replace('__PCT__', `<span class="pd-hl accent-val">${escapeHtml(peInfo.pctRank.toFixed(0))}</span>`)
+            .replace('__ZONE__', escapeHtml(_peZoneLabel(peInfo.pctRank)))
         : '--';
-      peClause = `長期平均 PE 約 <span class="pd-hl">${avgStr}</span>，現在 PE <span class="pd-hl">${curStr}</span>，Forward PE <span class="pd-hl">${fwdStr}</span>，位於近 5 年歷史 ${prStr}；近 ${s.sampleSize} 日價格區間位於 <span class="pd-hl">${s.rangePct.toFixed(0)}%</span> 分位。`;
+      peClauseHtml = escapeHtml(
+        t('narrative.peSummary', { avg: '__AVG__', cur: '__CUR__', fwd: '__FWD__', pr: '__PR__', n: String(s.sampleSize), rangePct: '__RP__' }, '長期平均 PE 約 {avg}，現在 PE {cur}，Forward PE {fwd}，位於近 5 年歷史 {pr}；近 {n} 日價格區間位於 {rangePct}% 分位。')
+      )
+        .replace('__AVG__', `<span class="pd-hl">${escapeHtml(avgStr)}</span>`)
+        .replace('__CUR__', `<span class="pd-hl">${escapeHtml(curStr)}</span>`)
+        .replace('__FWD__', `<span class="pd-hl">${escapeHtml(fwdStr)}</span>`)
+        .replace('__PR__', prHtml)
+        .replace('__RP__', `<span class="pd-hl">${escapeHtml(s.rangePct.toFixed(0))}</span>`);
     } else {
-      peClause = `此標的無適用 PE（指數/匯率/商品/ETF），近 ${s.sampleSize} 日價格位於區間 <span class="pd-hl accent-val">${s.rangePct.toFixed(0)}%</span> 分位（${formatPrice(s.lo120, d, tk)}–${formatPrice(s.hi120, d, tk)}）。`;
+      peClauseHtml = escapeHtml(
+        t('narrative.noPeSummary', { n: String(s.sampleSize), rangePct: '__RP__', lo: escapeHtml(formatPrice(s.lo120, d, tk)), hi: escapeHtml(formatPrice(s.hi120, d, tk)) }, '此標的無適用 PE（指數/匯率/商品/ETF），近 {n} 日價格位於區間 {rangePct}% 分位（{lo}–{hi}）。')
+      ).replace('__RP__', `<span class="pd-hl accent-val">${escapeHtml(s.rangePct.toFixed(0))}</span>`);
     }
 
     // Daily & Weekly MACD
@@ -1912,23 +2091,40 @@
     // Forecast scenarios
     const fcTxt = _describeForecastSentence(asset, d, tk);
 
+    const quoteSentenceHtml = escapeHtml(
+      t('narrative.quoteSentence', { symbol: '__SYM__', name: '__NAME__', spot: '__SPOT__', dayPct: '__DAY__', weekPct: '__WEEK__', monthPct: '__MONTH__', entryClause: '__ENTRY__' }, '{symbol}（{name}）現價 {spot}（日 {dayPct}），本週變動 {weekPct}、本月變動 {monthPct}；{entryClause}。')
+    )
+      .replace('__SYM__', `<b>${escapeHtml(asset.symbol)}</b>`)
+      .replace('__NAME__', escapeHtml(asset.name || asset.symbol))
+      .replace('__SPOT__', `<span class="pd-hl">${escapeHtml(spotStr)}</span>`)
+      .replace('__DAY__', dayPctHtml)
+      .replace('__WEEK__', weekPctHtml)
+      .replace('__MONTH__', monthPctHtml)
+      .replace('__ENTRY__', entryClauseHtml);
+
+    const macdSentenceHtml = escapeHtml(
+      t('narrative.macdSentence', { daily: '__D__', weekly: '__W__' }, '日線 MACD {daily}；週線 MACD {weekly}。')
+    )
+      .replace('__D__', dMacdTxt)
+      .replace('__W__', wMacdTxt);
+
     const narrEl = document.getElementById('priceDescNarrative');
     if (narrEl) {
       narrEl.innerHTML = `
         <div class="pd-para" data-spot-sensitive="1">
-          <span class="pd-lbl">報價與開倉</span>
-          <b>${escapeHtml(asset.symbol)}</b>（${escapeHtml(asset.name || asset.symbol)}）現價 <span class="pd-hl">${spotStr}</span>（日 ${dayPctHtml}），本週變動 ${weekPctHtml}、本月變動 ${monthPctHtml}；${entryClause}。
+          <span class="pd-lbl">${escapeHtml(t('narrative.secQuoteEntry', null, '報價與開倉'))}</span>
+          ${quoteSentenceHtml}
         </div>
         <div class="pd-para" data-spot-sensitive="1">
-          <span class="pd-lbl">估值與分位</span>
-          ${peClause}
+          <span class="pd-lbl">${escapeHtml(t('narrative.secValuation', null, '估值與分位'))}</span>
+          ${peClauseHtml}
         </div>
         <div class="pd-para">
-          <span class="pd-lbl">MACD 動能</span>
-          日線 MACD ${dMacdTxt}；週線 MACD ${wMacdTxt}。
+          <span class="pd-lbl">${escapeHtml(t('narrative.secMacd', null, 'MACD 動能'))}</span>
+          ${macdSentenceHtml}
         </div>
         <div class="pd-para">
-          <span class="pd-lbl">預測情境</span>
+          <span class="pd-lbl">${escapeHtml(t('narrative.secForecast', null, '預測情境'))}</span>
           ${fcTxt}
         </div>
       `;
@@ -1969,10 +2165,10 @@
   }
 
   function _shortTargetSource(src) {
-    if (src === 'user') return '手動';
-    if (src === 'analyst_mean') return '分析師均';
-    if (src === 'analyst_median') return '分析師中';
-    return '無目標價';
+    if (src === 'user') return t('fib.srcUser', null, '手動');
+    if (src === 'analyst_mean') return t('fib.srcAnalystMean', null, '分析師均');
+    if (src === 'analyst_median') return t('fib.srcAnalystMedian', null, '分析師中');
+    return t('fib.srcNoTarget', null, '無目標價');
   }
 
   const FIB_LINE_PALETTE = {
@@ -2015,7 +2211,7 @@
       const recPrice = Number(fibData.recommended_entry_price);
       if (Number.isFinite(recPrice) && recPrice > 0) {
         lines.push({
-          title: '開倉',
+          title: t('fib.entryPill', null, '開倉'),
           price: recPrice,
           kind: 'fib',
           color: '#0284c7',
@@ -2078,8 +2274,8 @@
     if (targetInput) {
       targetInput.placeholder =
         fibData && Number.isFinite(Number(fibData.target_price)) && Number(fibData.target_price) > 0
-          ? `自動 ${formatEditablePrice(fibData.target_price, d)}`
-          : '目標(1)';
+          ? t('fib.autoPrefix', { val: formatEditablePrice(fibData.target_price, d) }, `自動 ${formatEditablePrice(fibData.target_price, d)}`)
+          : t('fib.targetPlaceholder', null, '目標(1)');
       if (opts.forceInputs || document.activeElement !== targetInput) {
         targetInput.value =
           ov.targetPrice && Number.isFinite(ov.targetPrice)
@@ -2092,8 +2288,8 @@
     if (baseInput) {
       baseInput.placeholder =
         fibData && Number.isFinite(Number(fibData.base_price)) && Number(fibData.base_price) > 0
-          ? `自動 ${formatEditablePrice(fibData.base_price, d)}`
-          : '起漲(0)';
+          ? t('fib.autoPrefix', { val: formatEditablePrice(fibData.base_price, d) }, `自動 ${formatEditablePrice(fibData.base_price, d)}`)
+          : t('fib.basePlaceholder', null, '起漲(0)');
       if (opts.forceInputs || document.activeElement !== baseInput) {
         baseInput.value =
           ov.basePrice && Number.isFinite(ov.basePrice)
@@ -2117,24 +2313,24 @@
     if (badge) {
       badge.className = 'fib-status-pill mono';
       if (status === 'loading') {
-        badge.textContent = '計算中';
+        badge.textContent = t('fib.calculating', null, '計算中');
         badge.classList.add('neutral');
       } else if (status === 'ok') {
         if (fibData.is_above_target_regime) {
-          badge.textContent = '0.786封頂';
+          badge.textContent = t('fib.cap786', null, '0.786封頂');
           badge.classList.add('cap');
         } else {
-          badge.textContent = '正常區間';
+          badge.textContent = t('fib.normalZone', null, '正常區間');
           badge.classList.add('ok');
         }
       } else if (status === 'needs_target') {
-        badge.textContent = '缺目標價';
+        badge.textContent = t('fib.needsTarget', null, '缺目標價');
         badge.classList.add('warn');
       } else if (status === 'invalid_range') {
-        badge.textContent = '範圍異常';
+        badge.textContent = t('fib.invalidRange', null, '範圍異常');
         badge.classList.add('warn');
       } else {
-        badge.textContent = '無資料';
+        badge.textContent = t('fib.noData', null, '無資料');
         badge.classList.add('neutral');
       }
     }
@@ -2163,7 +2359,7 @@
       if (recMetaEl) {
         const rawTxt = Number.isFinite(rawPrice) ? formatPrice(rawPrice, d, asset.tick) : '--';
         const ratioTxt = Number.isFinite(entryRatio) ? entryRatio.toFixed(3) : '--';
-        recMetaEl.textContent = `精算 ${rawTxt} · Fib ${ratioTxt}`;
+        recMetaEl.textContent = t('fib.precisionMeta', { raw: rawTxt, ratio: ratioTxt }, `精算 ${rawTxt} · Fib ${ratioTxt}`);
       }
       if (rangeEl) {
         const bTxt = Number.isFinite(baseP) ? formatPrice(baseP, d, asset.tick) : '--';
@@ -2174,7 +2370,7 @@
         const srcTxt = _shortTargetSource(fibData.target_source);
         const bandTxt = _shortFibBand(fibData.mean_band_label);
         const swingTxt = Number.isFinite(swingG) ? swingG.toFixed(1) : '--';
-        rangeMetaEl.textContent = `${srcTxt} · 均 ${bandTxt} · 震 ${swingTxt}格`;
+        rangeMetaEl.textContent = t('fib.rangeMeta', { src: srcTxt, band: bandTxt, swing: swingTxt }, `${srcTxt} · 均 ${bandTxt} · 震 ${swingTxt}格`);
       }
 
       if (stripEl) {
@@ -2192,7 +2388,7 @@
           stripEl.appendChild(pill);
         };
         if (Number.isFinite(recPrice) && recPrice > 0) {
-          addPill('開倉', recPrice, true);
+          addPill(t('fib.entryPill', null, '開倉'), recPrice, true);
         }
         levels.forEach((lv) => {
           if (lv && Number.isFinite(Number(lv.price))) {
@@ -2215,10 +2411,10 @@
       if (recMetaEl) {
         recMetaEl.textContent =
           status === 'needs_target'
-            ? '請填目標價'
+            ? t('fib.fillTargetHint', null, '請填目標價')
             : status === 'invalid_range'
-              ? '目標須 > 起漲'
-              : '無資料';
+              ? t('fib.targetMustExceedBase', null, '目標須 > 起漲')
+              : t('fib.noData', null, '無資料');
       }
       if (rangeEl) {
         const baseP = fibData && Number(fibData.base_price);
@@ -2232,7 +2428,9 @@
         }
       }
       if (rangeMetaEl) {
-        rangeMetaEl.textContent = fibData && fibData.base_date ? `起漲日 ${fibData.base_date}` : '--';
+        rangeMetaEl.textContent = fibData && fibData.base_date
+          ? t('fib.baseDateLabel', { date: fibData.base_date }, `起漲日 ${fibData.base_date}`)
+          : '--';
       }
       if (stripEl) {
         stripEl.hidden = true;
@@ -2356,27 +2554,27 @@
     if (pill) {
       pill.classList.remove('online', 'running', 'starting', 'offline');
       if (fc.qgStarting) {
-        pill.textContent = '啟動中';
+        pill.textContent = t('models.starting', null, '啟動中');
         pill.classList.add('starting');
-        pill.title = '正在啟動 QuantGlass 4 模型服務…';
+        pill.title = t('models.qgStartingTitle', null, '正在啟動 QuantGlass 4 模型服務…');
       } else if (fc.isStreaming) {
-        pill.textContent = '運算中';
+        pill.textContent = t('models.running', null, '運算中');
         pill.classList.add('running');
-        pill.title = '模型串流推論中';
+        pill.title = t('models.qgRunningTitle', null, '模型串流推論中');
       } else if (fc.qgOnline) {
-        pill.textContent = '連線';
+        pill.textContent = t('models.onlinePill', null, '連線');
         pill.classList.add('online');
-        pill.title = 'QuantGlass 4 模型服務已連線';
+        pill.title = t('models.qgOnlineTitle', null, 'QuantGlass 4 模型服務已連線');
       } else {
-        pill.textContent = '離線';
+        pill.textContent = t('models.offline', null, '離線');
         pill.classList.add('offline');
-        pill.title = '點擊啟動 QuantGlass 4 模型服務';
+        pill.title = t('models.qgOfflineTitle', null, '點擊啟動 QuantGlass 4 模型服務');
       }
     }
 
     const runBtn = document.getElementById('btnRunForecast');
     if (runBtn) {
-      runBtn.textContent = fc.isStreaming ? '停止' : '執行';
+      runBtn.textContent = fc.isStreaming ? t('models.stop', null, '停止') : t('models.run', null, '執行');
       runBtn.classList.toggle('running', fc.isStreaming);
     }
 
@@ -2454,6 +2652,7 @@
     const grpBar = document.getElementById('forecastGroupsBar');
     if (grpBar) {
       grpBar.innerHTML = FORECAST_GROUPS.map((g) => {
+        const gLabel = getGroupDisplayLabel(g.id, g.label);
         const gd = groups[g.id];
         const focused = fc.activeGroup === g.id;
         const vis = fc.visibleGroups[g.id] !== false;
@@ -2467,10 +2666,10 @@
           retHtml = `<span class="fg-ret ${pct >= 0 ? 'up' : 'down'}">${sign}${pct.toFixed(1)}%</span>`;
         }
         return `
-          <div class="fg-pill ${focused ? 'focused' : ''}" data-group-focus="${g.id}" style="--grp-col:${g.color}" title="點擊切換「${g.label}」分位數與區間扇形">
+          <div class="fg-pill ${focused ? 'focused' : ''}" data-group-focus="${g.id}" style="--grp-col:${g.color}" title="${escapeHtml(t('models.groupPillTitle', { label: gLabel }, `點擊切換「${gLabel}」分位數與區間扇形`))}">
             <span class="fg-pill-left">
-              <button type="button" class="fg-vis-btn ${vis ? '' : 'is-off'}" data-group-vis="${g.id}" aria-label="顯示或隱藏${g.label}曲線" title="獨立開關「${g.label}」曲線"></button>
-              <span class="fg-label">${g.label}</span>
+              <button type="button" class="fg-vis-btn ${vis ? '' : 'is-off'}" data-group-vis="${g.id}" aria-label="${escapeHtml(t('models.groupVisAria', { label: gLabel }, `顯示或隱藏${gLabel}曲線`))}" title="${escapeHtml(t('models.groupVisTitle', { label: gLabel }, `獨立開關「${gLabel}」曲線`))}"></button>
+              <span class="fg-label">${escapeHtml(gLabel)}</span>
             </span>
             ${retHtml}
           </div>
@@ -2505,14 +2704,14 @@
         const enabled = fc.enabledModels.has(m.id);
         const st = !enabled ? 'off' : (bucket.statuses[m.id] || 'idle');
         const pm = agg && agg.perModel ? agg.perModel[m.id] : null;
-        const grpTag = m.group === 'tech' ? 'K' : '總';
-        let stText = '待';
+        const grpTag = m.group === 'tech' ? t('models.techShort', null, 'K') : t('models.macroShort', null, '總');
+        let stText = t('models.waitShort', null, '待');
         let stCls = 'neu';
         if (st === 'off') {
-          stText = '關';
+          stText = t('models.offShort', null, '關');
           stCls = 'neu';
         } else if (st === 'running') {
-          stText = '算…';
+          stText = t('models.runningShort', null, '算…');
           stCls = 'accent-val';
         } else if (st === 'err') {
           stText = '!';
@@ -2520,10 +2719,10 @@
         } else if (st === 'mock') {
           if (pm && Number.isFinite(Number(pm.pct))) {
             const p = Number(pm.pct);
-            stText = `${p >= 0 ? '+' : ''}${p.toFixed(1)}% 模`;
+            stText = t('models.simPctShort', { pct: `${p >= 0 ? '+' : ''}${p.toFixed(1)}%` }, `${p >= 0 ? '+' : ''}${p.toFixed(1)}% 模`);
             stCls = p >= 0 ? 'up' : 'down';
           } else {
-            stText = '模擬';
+            stText = t('models.simShort', null, '模擬');
             stCls = 'accent-val';
           }
         } else if (st === 'ok') {
@@ -2536,15 +2735,17 @@
             stCls = 'up';
           }
         }
+        const mLabel = getModelDisplayLabel(m);
+        const grpFull = m.group === 'tech' ? t('models.techGroupFull', null, 'K棒組') : t('models.macroGroupFull', null, '總經組');
         const errTitle = st === 'err' && bucket.errors[m.id] ? ` — ${bucket.errors[m.id]}` : '';
         return `
-          <button type="button" class="fm-chip ${!enabled ? 'is-off' : ''} ${st === 'running' ? 'is-running' : ''} ${st === 'err' ? 'is-err' : ''}" data-model-toggle="${m.id}" style="--m-col:${m.color}" title="${escapeHtml(m.label)} (${m.group === 'tech' ? 'K棒組' : '總經組'})${escapeHtml(errTitle)}">
+          <button type="button" class="fm-chip ${!enabled ? 'is-off' : ''} ${st === 'running' ? 'is-running' : ''} ${st === 'err' ? 'is-err' : ''}" data-model-toggle="${m.id}" style="--m-col:${m.color}" title="${escapeHtml(mLabel)} (${escapeHtml(grpFull)})${escapeHtml(errTitle)}">
             <span class="fm-left">
               <i class="fm-dot"></i>
               <span class="fm-name">${escapeHtml(m.shortName)}</span>
-              <span class="fm-grp">${grpTag}</span>
+              <span class="fm-grp">${escapeHtml(grpTag)}</span>
             </span>
-            <span class="fm-state ${stCls}">${stText}</span>
+            <span class="fm-state ${stCls}">${escapeHtml(stText)}</span>
           </button>
         `;
       }).join('');
@@ -2561,27 +2762,28 @@
     if (metaStrip) {
       const activeGrp = groups[fc.activeGroup];
       const activeMeta = FORECAST_GROUPS.find((g) => g.id === fc.activeGroup) || FORECAST_GROUPS[0];
+      const activeLbl = getGroupDisplayLabel(activeMeta.id, activeMeta.label);
       let leftText = '';
       if (fc.qgStarting) {
         const rc = Number.isFinite(fc.qgReadyCount) ? fc.qgReadyCount : 0;
         const tc = Number.isFinite(fc.qgTotalCount) && fc.qgTotalCount > 0 ? fc.qgTotalCount : 4;
-        leftText = `啟動 4 模型服務 (${rc}/${tc} 就緒)…`;
+        leftText = t('models.starting4Models', { ready: rc, total: tc }, `啟動 4 模型服務 (${rc}/${tc} 就緒)…`);
       } else if (fc.isStreaming) {
-        leftText = fc.progressText || `推論串流中 (${totalActive}/${fc.enabledModels.size})…`;
+        leftText = fc.progressText || t('models.streamingProgress', { active: totalActive, total: fc.enabledModels.size }, `推論串流中 (${totalActive}/${fc.enabledModels.size})…`);
       } else if (!fc.qgOnline && totalActive === 0) {
         leftText = fc.qgError && fc.qgError !== 'QuantGlass gateway offline'
           ? fc.qgError
-          : '模型離線 · 暫顯本地MC';
+          : t('models.localMcOffline', null, '模型離線 · 暫顯本地MC');
       } else if (fc.enabledModels.size === 0) {
-        leftText = '請開啟至少一個模型';
+        leftText = t('models.enableOneModel', null, '請開啟至少一個模型');
       } else if (activeGrp && activeGrp.activeCount > 0) {
         const p50Row = Array.isArray(activeGrp.summary) ? activeGrp.summary.find((r) => r.key === 'P50') : null;
         const p50Str = p50Row ? formatPrice(p50Row.price, asset.decimals, asset.tick) : '--';
-        leftText = `${activeMeta.label} P50 ${p50Str} (${activeGrp.activeCount}模)`;
+        leftText = t('models.groupP50', { label: activeLbl, price: p50Str, count: activeGrp.activeCount }, `${activeLbl} P50 ${p50Str} (${activeGrp.activeCount}模)`);
       } else if (totalActive > 0) {
-        leftText = `${activeMeta.label}組無啟用模型`;
+        leftText = t('models.groupNoModel', { label: activeLbl }, `${activeLbl}組無啟用模型`);
       } else {
-        leftText = '點擊「執行」啟動 4 模型預測';
+        leftText = t('models.clickRunToStart', null, '點擊「執行」啟動 4 模型預測');
       }
 
       const rightParts = [];
@@ -2590,12 +2792,17 @@
         const sp = Number(diff.spreadPct);
         const sign = sp >= 0 ? '+' : '';
         const dCls = sp > 0.35 ? 'up' : sp < -0.35 ? 'down' : 'neu';
+        const regLbl = sp > 0.35
+          ? t('models.divergentBull', null, diff.regimeLabel || '總經偏多')
+          : sp < -0.35
+            ? t('models.divergentBear', null, diff.regimeLabel || '總經偏空')
+            : t('models.convergent', null, diff.regimeLabel || '收斂');
         rightParts.push(
-          `<span class="fm-div-badge ${dCls}" title="總經 vs K棒 終值差距">Δ ${sign}${sp.toFixed(1)}% ${escapeHtml(diff.regimeLabel || '')}</span>`
+          `<span class="fm-div-badge ${dCls}" title="${escapeHtml(t('models.divBadgeTitle', null, '總經 vs K棒 終值差距'))}">Δ ${sign}${sp.toFixed(1)}% ${escapeHtml(regLbl)}</span>`
         );
       }
       if (!fc.qgOnline && !fc.qgStarting) {
-        rightParts.push('<button type="button" class="qg-start-inline" id="btnStartModelsInline">啟動模型</button>');
+        rightParts.push(`<button type="button" class="qg-start-inline" id="btnStartModelsInline">${escapeHtml(t('models.startModelsInline', null, '啟動模型'))}</button>`);
       }
 
       metaStrip.innerHTML = `
@@ -2655,7 +2862,7 @@
         if (bucket.statuses[mid] !== undefined) bucket.statuses[mid] = 'running';
       });
       if (isCurrent) {
-        state.forecast.progressText = `初始化 ${ids.length} 模型…`;
+        state.forecast.progressText = t('models.initModels', { count: ids.length }, `初始化 ${ids.length} 模型…`);
         renderForecastPanel(ASSETS[state.symbol]);
       }
       return;
@@ -2666,7 +2873,9 @@
         const mid = evData.model_id || evData.current_model || '';
         const mMeta = FORECAST_MODELS.find((m) => m.id === mid);
         const name = mMeta ? mMeta.shortName : mid;
-        state.forecast.progressText = name ? `GPU 運算 ${name}…` : 'GPU 佇列運算中…';
+        state.forecast.progressText = name
+          ? t('models.gpuComputing', { name }, `GPU 運算 ${name}…`)
+          : t('models.gpuQueued', null, 'GPU 佇列運算中…');
         renderForecastPanel(ASSETS[state.symbol]);
       }
       return;
@@ -2691,7 +2900,7 @@
       const mid = evData.model_id;
       if (mid) {
         bucket.statuses[mid] = 'err';
-        bucket.errors[mid] = evData.error || evData.message || '推論失敗';
+        bucket.errors[mid] = evData.error || evData.message || t('models.inferFailed', null, '推論失敗');
       }
       if (isCurrent) {
         renderForecastPanel(ASSETS[state.symbol]);
@@ -2800,8 +3009,8 @@
     }
     updateStreamingFlag();
     state.forecast.progressText = isSingle
-      ? `載入 ${modelIds[0]}…`
-      : `連線串流 (${modelIds.length}模)…`;
+      ? t('models.loadingModel', { model: modelIds[0] }, `載入 ${modelIds[0]}…`)
+      : t('models.connectingStream', { count: modelIds.length }, `連線串流 (${modelIds.length}模)…`);
     renderForecastPanel(asset);
   }
 
@@ -3053,26 +3262,26 @@
 
   function buildToolRail(railEl, chartObj) {
     const tools = [
-      { id: 'crosshair', title: '十字準星', svg: '<path d="M10 2v16M2 10h16" stroke="currentColor" stroke-width="1.4"/>' },
-      { id: 'trendline', title: '趨勢線', svg: '<line x1="3" y1="16" x2="17" y2="4" stroke="currentColor" stroke-width="1.5"/><circle cx="3" cy="16" r="1.7" fill="currentColor"/><circle cx="17" cy="4" r="1.7" fill="currentColor"/>' },
-      { id: 'hline', title: '水平支撐阻力線', svg: '<line x1="2" y1="10" x2="18" y2="10" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="1.8" fill="currentColor"/>' },
-      { id: 'rect', title: '價格區間框', svg: '<rect x="3" y="5" width="14" height="10" fill="none" stroke="currentColor" stroke-width="1.4"/>' },
-      { id: 'ruler', title: '量測尺', svg: '<path d="M3 14L14 3l3 3L6 17z" fill="none" stroke="currentColor" stroke-width="1.3"/>' }
+      { id: 'crosshair', titleKey: 'charts.toolCrosshair', fallback: '十字準星', svg: '<path d="M10 2v16M2 10h16" stroke="currentColor" stroke-width="1.4"/>' },
+      { id: 'trendline', titleKey: 'charts.toolTrendline', fallback: '趨勢線', svg: '<line x1="3" y1="16" x2="17" y2="4" stroke="currentColor" stroke-width="1.5"/><circle cx="3" cy="16" r="1.7" fill="currentColor"/><circle cx="17" cy="4" r="1.7" fill="currentColor"/>' },
+      { id: 'hline', titleKey: 'charts.toolHline', fallback: '水平支撐阻力線', svg: '<line x1="2" y1="10" x2="18" y2="10" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="1.8" fill="currentColor"/>' },
+      { id: 'rect', titleKey: 'charts.toolRect', fallback: '價格區間框', svg: '<rect x="3" y="5" width="14" height="10" fill="none" stroke="currentColor" stroke-width="1.4"/>' },
+      { id: 'ruler', titleKey: 'charts.toolRuler', fallback: '量測尺', svg: '<path d="M3 14L14 3l3 3L6 17z" fill="none" stroke="currentColor" stroke-width="1.3"/>' }
     ];
 
     const html = tools
       .map(
-        (t, idx) =>
-          `<button type="button" class="tv-rail-btn ${idx === 0 ? 'active' : ''}" data-tool="${t.id}" title="${t.title}">
-            <svg width="14" height="14" viewBox="0 0 20 20">${t.svg}</svg>
+        (tl, idx) =>
+          `<button type="button" class="tv-rail-btn ${idx === 0 ? 'active' : ''}" data-tool="${tl.id}" data-i18n-title="${tl.titleKey}" title="${escapeHtml(t(tl.titleKey, null, tl.fallback))}">
+            <svg width="14" height="14" viewBox="0 0 20 20">${tl.svg}</svg>
           </button>`
       )
       .join('') +
       `<div class="tv-rail-sep"></div>
-      <button type="button" class="tv-rail-btn" data-magnet="toggle" title="磁鐵吸附 OHLC">
+      <button type="button" class="tv-rail-btn" data-magnet="toggle" data-i18n-title="charts.toolMagnet" title="${escapeHtml(t('charts.toolMagnet', null, '磁鐵吸附 OHLC'))}">
         <svg width="14" height="14" viewBox="0 0 20 20"><path d="M5 4v6a5 5 0 0010 0V4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 4h2v2H5zM13 4h2v2h-2z" fill="currentColor"/></svg>
       </button>
-      <button type="button" class="tv-rail-btn" data-clear="drawings" title="清除畫線">
+      <button type="button" class="tv-rail-btn" data-clear="drawings" data-i18n-title="charts.toolClearDrawings" title="${escapeHtml(t('charts.toolClearDrawings', null, '清除畫線'))}">
         <svg width="14" height="14" viewBox="0 0 20 20"><path d="M4 6h12M7 6V4h6v2M6 6l1 10h6l1-10" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
       </button>`;
 
@@ -3150,26 +3359,29 @@
         )
         .join('');
 
+      const tyoName = escapeHtml(t('watchlist.searchTyo', null, '日股 東證'));
       if (/^\d{4}$/.test(q) && !matches.some((m) => m.symbol === `${q}.T`)) {
         html += `
           <button type="button" class="symbol-opt" data-pick="${escapeHtml(q)}.T">
             <span>${escapeHtml(q)}.T</span>
-            <span class="so-name">日股 東證</span>
+            <span class="so-name">${tyoName}</span>
           </button>`;
       } else if (/^\d(?=[0-9A-Z]*[A-Z])[0-9A-Z]{3}$/.test(q) && !matches.some((m) => m.symbol === `${q}.T`)) {
         html += `
           <button type="button" class="symbol-opt" data-pick="${escapeHtml(q)}.T">
             <span>${escapeHtml(q)}.T</span>
-            <span class="so-name">日股 東證</span>
+            <span class="so-name">${tyoName}</span>
           </button>`;
       }
 
       if (q && !matches.some((m) => m.symbol === q)) {
-        const hint = /^\d{4}$/.test(q) ? '載入代碼（自動偵測）' : '載入代碼';
+        const hint = /^\d{4}$/.test(q)
+          ? t('watchlist.loadCodeAuto', null, '載入代碼（自動偵測）')
+          : t('watchlist.loadCode', null, '載入代碼');
         html += `
           <button type="button" class="symbol-opt" data-pick="${escapeHtml(q)}">
             <span>${escapeHtml(q)}</span>
-            <span class="so-name">${hint}</span>
+            <span class="so-name">${escapeHtml(hint)}</span>
           </button>`;
       }
 
@@ -3505,12 +3717,12 @@
   function flashSaveFeedback(label) {
     const btn = document.getElementById('btnSaveState');
     if (!btn) return;
-    btn.textContent = label || '已儲存 ✓';
+    btn.textContent = label || t('topbar.savedToast', null, '已儲存 ✓');
     btn.classList.add('saved');
-    btn.title = `一鍵儲存當前頁面狀態 (Ctrl+S) · 上次儲存 ${nowHMS()}`;
+    btn.title = t('topbar.saveStateTitleAt', { time: nowHMS() }, `一鍵儲存當前頁面狀態 (Ctrl+S) · 上次儲存 ${nowHMS()}`);
     if (saveFeedbackTimer) clearTimeout(saveFeedbackTimer);
     saveFeedbackTimer = setTimeout(() => {
-      btn.textContent = '儲存狀態';
+      btn.textContent = t('topbar.saveState', null, '儲存狀態');
       btn.classList.remove('saved');
     }, 2200);
   }
@@ -3528,7 +3740,7 @@
     if (typeof persistSavedState === 'function') {
       await persistSavedState(snap);
     }
-    flashSaveFeedback('已儲存 ✓');
+    flashSaveFeedback(t('topbar.savedToast', null, '已儲存 ✓'));
     return snap;
   }
 
@@ -3584,6 +3796,9 @@
     }
     if (nextView === 'portfolio') {
       setSidebarState(false);
+      if (window.WatchlistNews && typeof window.WatchlistNews.close === 'function') {
+        window.WatchlistNews.close();
+      }
       if (window.PortfolioWorkspace && typeof window.PortfolioWorkspace.onActivate === 'function') {
         window.PortfolioWorkspace.onActivate();
       }
@@ -3634,7 +3849,8 @@
     if (!listEl) return;
 
     if (!state.watchlist.length) {
-      listEl.innerHTML = '<div class="sb-wl-empty">尚無儲存個股<br/>輸入代碼或點「加入當前標的」<br/>將即時同步至後端</div>';
+      const guideHtml = escapeHtml(t('watchlist.emptyGuide', null, '尚無儲存個股\n輸入代碼或點「加入當前標的」\n將即時同步至後端')).replace(/\n/g, '<br/>');
+      listEl.innerHTML = `<div class="sb-wl-empty">${guideHtml}</div>`;
       return;
     }
 
@@ -3649,7 +3865,7 @@
         const pctTxt = pct === null ? '--' : `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
         const activeCls = sym === state.symbol ? 'active' : '';
         return `
-          <div class="sb-wl-item ${activeCls}" data-wl-sym="${escapeHtml(sym)}" title="點擊載入 ${escapeHtml(sym)}">
+          <div class="sb-wl-item ${activeCls}" data-wl-sym="${escapeHtml(sym)}" title="${escapeHtml(t('watchlist.loadItemTitle', { symbol: sym }, `點擊載入 ${sym}`))}">
             <div class="sb-wl-main">
               <div class="sb-wl-top">
                 <span class="sb-wl-sym mono">${escapeHtml(sym)}</span>
@@ -3660,7 +3876,7 @@
                 <span class="mono ${pctCls}">${pctTxt}</span>
               </div>
             </div>
-            <button type="button" class="sb-wl-del" data-wl-del="${escapeHtml(sym)}" title="從後端移除 ${escapeHtml(sym)}" aria-label="移除 ${escapeHtml(sym)}">×</button>
+            <button type="button" class="sb-wl-del" data-wl-del="${escapeHtml(sym)}" title="${escapeHtml(t('watchlist.removeItemTitle', { symbol: sym }, `從後端移除 ${sym}`))}" aria-label="${escapeHtml(t('watchlist.removeItemAria', { symbol: sym }, `移除 ${sym}`))}">×</button>
           </div>
         `;
       })
@@ -3708,50 +3924,67 @@
       state.watchlist = res.items;
       renderWatchlist();
       refreshWatchlistQuotes();
+      if (window.WatchlistNews && typeof window.WatchlistNews.onWatchlistChanged === 'function') {
+        window.WatchlistNews.onWatchlistChanged(state.watchlist);
+      }
     }
   }
 
   async function handleAddWatchlist(rawSym, rawName) {
     const norm = normalizeSymbolInput(rawSym);
     if (!norm) {
-      setWatchlistStatus('請輸入有效代碼', 'err');
+      setWatchlistStatus(t('watchlist.invalidCode', null, '請輸入有效代碼'), 'err');
       return;
     }
-    setWatchlistStatus(`新增 ${norm} 中…`, '');
+    setWatchlistStatus(t('watchlist.adding', { symbol: norm }, `新增 ${norm} 中…`), '');
     const asset = ASSETS[norm];
     const name = rawName || (asset && asset.name) || '';
     const res = await addWatchlistSymbol(norm, name);
     if (!res || !res.ok) {
-      setWatchlistStatus((res && res.error) || '新增失敗', 'err');
+      setWatchlistStatus((res && res.error) || t('watchlist.addFail', { reason: '' }, '新增失敗'), 'err');
       return;
     }
     state.watchlist = Array.isArray(res.items) ? res.items : state.watchlist;
     const input = document.getElementById('watchlistAddInput');
     if (input) input.value = '';
-    setWatchlistStatus(res.duplicate ? `${res.item.symbol} 已存在` : `已加入 ${res.item.symbol}`, 'ok');
+    setWatchlistStatus(
+      res.duplicate
+        ? t('watchlist.exists', { symbol: res.item.symbol }, `${res.item.symbol} 已存在`)
+        : t('watchlist.addSuccess', { symbol: res.item.symbol }, `已加入 ${res.item.symbol}`),
+      'ok'
+    );
     renderWatchlist();
     refreshWatchlistQuotes();
+    if (window.WatchlistNews && typeof window.WatchlistNews.onWatchlistChanged === 'function') {
+      window.WatchlistNews.onWatchlistChanged(state.watchlist, { addedSymbol: norm });
+    }
   }
 
   async function handleRemoveWatchlist(sym) {
     if (!sym) return;
-    setWatchlistStatus(`移除 ${sym} 中…`, '');
+    setWatchlistStatus(t('watchlist.removing', { symbol: sym }, `移除 ${sym} 中…`), '');
     const res = await removeWatchlistSymbol(sym);
     if (!res || !res.ok) {
-      setWatchlistStatus((res && res.error) || '移除失敗', 'err');
+      setWatchlistStatus((res && res.error) || t('watchlist.removeFail', { reason: '' }, '移除失敗'), 'err');
       return;
     }
     state.watchlist = Array.isArray(res.items) ? res.items : state.watchlist.filter((it) => it.symbol !== sym);
-    setWatchlistStatus(`已移除 ${sym}`, 'ok');
+    setWatchlistStatus(t('watchlist.removeSuccess', { symbol: sym }, `已移除 ${sym}`), 'ok');
     renderWatchlist();
+    if (window.WatchlistNews && typeof window.WatchlistNews.onWatchlistChanged === 'function') {
+      window.WatchlistNews.onWatchlistChanged(state.watchlist);
+    }
   }
 
   function renderSidebarModelsPanel() {
     const fc = state.forecast;
     const badge = document.getElementById('sbQgStateBadge');
     if (badge) {
-      const isOffline = !fc.qgOnline && !fc.qgStarting;
-      badge.textContent = fc.qgStarting ? '啟動中' : fc.qgOnline ? '連線' : '離線';
+      badge.textContent = fc.qgStarting
+        ? t('models.starting', null, '啟動中')
+        : fc.qgOnline
+          ? t('models.onlinePill', null, '連線')
+          : t('models.offline', null, '離線');
       badge.className = `sb-badge mono ${fc.qgOnline ? 'up' : fc.qgStarting ? 'accent-val' : 'is-offline'}`;
     }
 
@@ -3774,7 +4007,11 @@
     const startBtn = document.getElementById('sbBtnStartQg');
     if (startBtn) {
       startBtn.disabled = Boolean(fc.qgOnline || fc.qgStarting);
-      startBtn.textContent = fc.qgOnline ? '已上線' : fc.qgStarting ? '啟動中…' : '啟動服務';
+      startBtn.textContent = fc.qgOnline
+        ? t('models.alreadyOnline', null, '已上線')
+        : fc.qgStarting
+          ? t('models.startingEllipsis', null, '啟動中…')
+          : t('models.start', null, '啟動服務');
     }
 
     document.querySelectorAll('#sbEngineSwitch .sb-seg-btn').forEach((btn) => {
@@ -3798,15 +4035,15 @@
     if (modList) {
       modList.innerHTML = FORECAST_MODELS.map((m) => {
         const checked = fc.enabledModels.has(m.id) ? 'checked' : '';
-        const grpTxt = m.group === 'tech' ? 'K棒' : '總經';
+        const grpTxt = m.group === 'tech' ? t('models.techGroup', null, 'K棒') : t('models.macroGroup', null, '總經');
         return `
           <label class="sb-check">
             <span class="sb-check-left">
               <input type="checkbox" data-sb-model="${m.id}" ${checked} />
               <i class="sb-m-dot" style="background:${m.color}"></i>
-              <span>${escapeHtml(m.label)}</span>
+              <span>${escapeHtml(getModelDisplayLabel(m))}</span>
             </span>
-            <span class="sb-tag">${grpTxt}</span>
+            <span class="sb-tag">${escapeHtml(grpTxt)}</span>
           </label>
         `;
       }).join('');
@@ -3830,13 +4067,14 @@
       grpList.innerHTML = FORECAST_GROUPS.map((g) => {
         const vis = fc.visibleGroups[g.id] !== false;
         const focused = fc.activeGroup === g.id;
+        const gLabel = getGroupDisplayLabel(g.id, g.label);
         return `
           <div class="sb-check">
             <label class="sb-check-left">
               <input type="checkbox" data-sb-grp-vis="${g.id}" ${vis ? 'checked' : ''} />
-              <span>${escapeHtml(g.label)}曲線</span>
+              <span>${escapeHtml(t('models.curveSuffix', { label: gLabel }, `${gLabel}曲線`))}</span>
             </label>
-            <button type="button" class="chip-btn ${focused ? 'active' : ''}" data-sb-grp-focus="${g.id}">焦點</button>
+            <button type="button" class="chip-btn ${focused ? 'active' : ''}" data-sb-grp-focus="${g.id}">${escapeHtml(t('models.focus', null, '焦點'))}</button>
           </div>
         `;
       }).join('');
@@ -4052,7 +4290,7 @@
       if (statusEl) {
         statusEl.hidden = false;
         statusEl.classList.remove('error', 'done');
-        statusEl.textContent = '正在停止主伺服器與 QuantGlass 模型服務...';
+        statusEl.textContent = t('shutdown.stoppingStatus', null, '正在停止主伺服器與 QuantGlass 模型服務...');
       }
 
       if (typeof closeAllForecastStreams === 'function') closeAllForecastStreams();
@@ -4068,13 +4306,13 @@
       const markCompleted = () => {
         shuttingDown = false;
         shutDownDone = true;
-        if (titleEl) titleEl.textContent = '服務已完全關閉';
+        if (titleEl) titleEl.textContent = t('shutdown.doneTitle', null, '服務已完全關閉');
         if (closeBtn) closeBtn.hidden = true;
         if (footEl) footEl.hidden = true;
         if (bodyEl) {
           bodyEl.innerHTML =
-            '<p class="shutdown-modal-desc">所有背景服務（終端主伺服器與 QuantGlass 模型引擎）已停止。</p>' +
-            '<div class="shutdown-modal-status mono done">可關閉此分頁；下次欲使用時請執行 <code>start_platform.bat</code> 一鍵開啟。</div>';
+            `<p class="shutdown-modal-desc">${escapeHtml(t('shutdown.doneDesc', null, '所有背景服務（終端主伺服器與 QuantGlass 模型引擎）已停止。'))}</p>` +
+            `<div class="shutdown-modal-status mono done">${escapeHtml(t('shutdown.doneHint', null, '可關閉此分頁；下次欲使用時請執行 start_platform.bat 一鍵開啟。'))}</div>`;
         }
       };
 
@@ -4104,7 +4342,7 @@
           if (statusEl) {
             statusEl.hidden = false;
             statusEl.classList.add('error');
-            statusEl.textContent = `關閉失敗：${err.message}`;
+            statusEl.textContent = t('shutdown.failStatus', { msg: err.message }, `關閉失敗：${err.message}`);
           }
           return;
         }
@@ -4158,6 +4396,34 @@
         syncCrosshairButtonsFromState();
         dailyChart.clearSyncedCrosshair();
         weeklyChart.clearSyncedCrosshair();
+      });
+    }
+
+    // Crosshair-sync sidebar icon → popover toggle
+    const btnCrosshairSync = document.getElementById('btnCrosshairSync');
+    const crosshairSyncPopover = document.getElementById('crosshairSyncPopover');
+    if (btnCrosshairSync && crosshairSyncPopover) {
+      const setCrosshairPopoverOpen = (open) => {
+        crosshairSyncPopover.hidden = !open;
+        btnCrosshairSync.setAttribute('aria-expanded', open ? 'true' : 'false');
+        btnCrosshairSync.classList.toggle('is-open', Boolean(open));
+      };
+      btnCrosshairSync.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setCrosshairPopoverOpen(crosshairSyncPopover.hidden);
+      });
+      document.addEventListener('click', (e) => {
+        const target = e.target && typeof e.target.closest === 'function' ? e.target : null;
+        if (!crosshairSyncPopover.hidden && target &&
+            !crosshairSyncPopover.contains(target) && !btnCrosshairSync.contains(target)) {
+          setCrosshairPopoverOpen(false);
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !crosshairSyncPopover.hidden) {
+          setCrosshairPopoverOpen(false);
+          if (typeof btnCrosshairSync.focus === 'function') btnCrosshairSync.focus();
+        }
       });
     }
 
@@ -4334,8 +4600,8 @@
         if (!text) return;
         try {
           await navigator.clipboard.writeText(text);
-          copyDescBtn.textContent = '已複製';
-          setTimeout(() => { copyDescBtn.textContent = '複製'; }, 1500);
+          copyDescBtn.textContent = t('common.copied', null, '已複製');
+          setTimeout(() => { copyDescBtn.textContent = t('common.copy', null, '複製'); }, 1500);
         } catch (_) {}
       });
     }
@@ -4531,7 +4797,7 @@
           const snap = JSON.parse(text);
           if (applySavedSnapshot(snap, { triggerSymbolLoad: Boolean(snap.symbol), restoreSymbol: true })) {
             await saveCurrentPageState();
-            flashSaveFeedback('已載入 ✓');
+            flashSaveFeedback(t('topbar.loadedToast', null, '已載入 ✓'));
           }
         } catch (_) {}
       });
@@ -5065,10 +5331,50 @@
     }
   }
 
+  function refreshAllLocaleUi() {
+    syncDocumentSeoMeta();
+    if (fgChart && fgChart.opts) fgChart.opts.title = t('macro.cnnFearGreed', null, 'CNN 恐懼貪婪');
+    if (hdChart && hdChart.opts) hdChart.opts.title = t('macro.fedHawkDove', null, 'Fed 鷹鴿指數');
+    if (tokenChart && tokenChart.opts) tokenChart.opts.title = t('macro.openRouterUsage', null, 'OpenRouter 用量');
+    if (global.QuantI18n && typeof global.QuantI18n.applyDom === 'function') {
+      global.QuantI18n.applyDom();
+    }
+    renderMacroWidgets();
+    renderTickerStrip();
+    renderWatchlist();
+    renderSidebarModelsPanel();
+    evaluateAndRenderHealth();
+
+    const asset = state.symbol ? ASSETS[state.symbol] : null;
+    if (asset) {
+      renderActiveQuoteBar(asset);
+      renderPriceDesc(asset);
+      renderFibEntryView(asset, activeFibData);
+      renderForecastPanel(asset);
+      syncFibOrderLines(asset, activeFibData);
+      updateOhlcv('daily', null, asset);
+      updateOhlcv('weekly', null, asset);
+    } else {
+      renderEmptyWorkspace();
+    }
+  }
+
   applyThemeAttrs();
   renderMacroWidgets();
   renderTickerStrip();
   renderEmptyWorkspace();
+  if (global.QuantI18n) {
+    if (typeof global.QuantI18n.onChange === 'function') {
+      global.QuantI18n.onChange(() => {
+        refreshAllLocaleUi();
+      });
+    }
+    if (typeof global.QuantI18n.init === 'function') {
+      global.QuantI18n.init().then(() => {
+        refreshAllLocaleUi();
+      }).catch(() => {});
+    }
+  }
   hydrateCrossAssetsAndMacro();
   loadWatchlist();
   probeQuantGlassHealth(true);
@@ -5109,5 +5415,22 @@
       getWatchlist: () => (Array.isArray(state.watchlist) ? state.watchlist.slice() : []),
       getActiveSymbol: () => state.symbol,
     });
+  }
+  // WatchlistNews initialization
+  if (window.WatchlistNews && typeof window.WatchlistNews.init === 'function') {
+    window.WatchlistNews.init({
+      drawerEl: document.getElementById('watchlistNewsDrawer'),
+      triggerBtn: document.getElementById('btnWatchlistNews'),
+      badgeEl: document.getElementById('watchlistNewsBadge'),
+      degradedDotEl: document.getElementById('watchlistNewsDegradedDot'),
+      sidebarEl: document.getElementById('leftSidebar'),
+      onSelectSymbol: (sym) => {
+        setActiveView('terminal');
+        selectSymbol(sym);
+      },
+      getWatchlist: () => (Array.isArray(state.watchlist) ? state.watchlist.slice() : []),
+      getActiveSymbol: () => state.symbol
+    });
+    window.WatchlistNews.scheduleBootPreload();
   }
 })(window);

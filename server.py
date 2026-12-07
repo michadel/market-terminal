@@ -14,6 +14,8 @@ Endpoints
   POST /api/qg/start
   POST /api/shutdown
   GET  /api/health
+  GET  /api/watchlist/news
+  POST /api/watchlist/news/translate
 
 Data source: Yahoo Finance v8 chart API, in-memory TTL cache (60 s).
 """
@@ -46,8 +48,12 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+# Watchlist news module
+from watchlist_news import build_watchlist_news, translate_article_summary
+
 ROOT = Path(__file__).resolve().parent
 STATIC_DIR = ROOT / "site" / "public"
+LOCALES_DIR = STATIC_DIR / "locales"
 STATE_FILE = ROOT / "saved_state.json"
 _state_lock = threading.Lock()
 WATCHLIST_FILE = ROOT / "watchlist.json"
@@ -159,6 +165,8 @@ SYMBOL_MAP: dict[str, str] = {
 VALID_INTERVALS = {"1d", "1wk", "1mo"}
 VALID_RANGES = {"1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max"}
 SYMBOL_RE = re.compile(r"^[A-Za-z0-9^=.\-/:]{1,20}$")
+VALID_LOCALES = frozenset({"zh-Hant", "en", "ja", "zh-Hans"})
+LOCALE_CODE_RE = re.compile(r"^[a-z]{2}(?:-[A-Za-z]{2,4})?$")
 
 
 def _normalize_raw_symbol(symbol: str) -> str:
@@ -2941,8 +2949,9 @@ class Handler(SimpleHTTPRequestHandler):
         sys.stderr.write("[%s] %s\n" % (self.log_date_time_string(), fmt % args))
 
     def end_headers(self):
-        if not self.path.startswith("/api/"):
+        if not self.path.startswith("/api/") and not getattr(self, "_cache_control_sent", False):
             self.send_header("Cache-Control", "no-cache")
+        self._cache_control_sent = False
         super().end_headers()
 
     def _json(self, status: int, payload: object):
@@ -2950,10 +2959,58 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self._cache_control_sent = True
         self.send_header("Cache-Control", "no-store")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
+
+    def _send_bytes(self, status: int, body: bytes, content_type: str, cache_control: str = "no-cache"):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self._cache_control_sent = True
+        self.send_header("Cache-Control", cache_control)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _serve_root_file(self, filename: str, content_type: str):
+        root_dir = ROOT.resolve()
+        target = (ROOT / filename).resolve()
+        if not target.is_relative_to(root_dir) or not target.is_file():
+            return self._json(404, {"error": f"{filename} not found", "source": "error"})
+        return self._send_bytes(200, target.read_bytes(), content_type, cache_control="no-cache")
+
+    def _serve_locale_json(self, path: str):
+        lower_path = path.lower()
+        if (
+            ".." in lower_path
+            or "\\" in lower_path
+            or "%2e" in lower_path
+            or "%2f" in lower_path
+            or "%5c" in lower_path
+        ):
+            return self._json(400, {"error": "invalid locale", "source": "error"})
+        rel = path[len("/locales/"):]
+        if not rel or "/" in rel or not rel.endswith(".json"):
+            return self._json(400, {"error": "invalid locale", "source": "error"})
+        lang = rel[:-5]
+        if not LOCALE_CODE_RE.match(lang):
+            return self._json(400, {"error": "invalid locale", "source": "error"})
+        if lang not in VALID_LOCALES:
+            return self._json(404, {"error": "unknown locale", "source": "error"})
+        locales_root = LOCALES_DIR.resolve()
+        target = (LOCALES_DIR / f"{lang}.json").resolve()
+        if not target.is_relative_to(locales_root):
+            return self._json(400, {"error": "invalid locale", "source": "error"})
+        if not target.is_file():
+            return self._json(404, {"error": "locale not found", "source": "error"})
+        return self._send_bytes(
+            200,
+            target.read_bytes(),
+            "application/json; charset=utf-8",
+            cache_control="no-cache",
+        )
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -3088,6 +3145,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, save_portfolio_ledger(body))
             if parsed.path == "/api/portfolio/quotes":
                 return self._json(200, fetch_portfolio_market_snapshot(body))
+            if parsed.path == "/api/watchlist/news/translate":
+                return self._handle_watchlist_news_translate(body)
             if parsed.path == "/api/qg/start":
                 return self._json(200, start_quantglass_services())
             if parsed.path == "/api/shutdown":
@@ -3127,8 +3186,85 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:  # pragma: no cover
             return self._json(500, {"error": f"internal: {e}", "source": "error"})
 
+    def _handle_watchlist_news(self, qs: dict[str, list[str]]):
+        """Handle GET /api/watchlist/news"""
+        watchlist_data = load_watchlist()
+        watchlist_items = watchlist_data.get("items", [])
+
+        # Parse query params
+        refresh_raw = (qs.get("refresh") or [""])[0].strip().lower()
+        force_refresh = refresh_raw in ("1", "true", "yes")
+
+        days_raw = (qs.get("days") or ["7"])[0].strip()
+        try:
+            days = int(days_raw)
+        except ValueError:
+            days = 7
+        days = max(1, min(7, days))  # clamp to {1, 3, 7} per spec
+
+        symbol_filter = (qs.get("symbol") or [""])[0].strip()
+        symbol_filter = unicodedata.normalize("NFKC", symbol_filter).upper() if symbol_filter else None
+        if symbol_filter == "ALL":
+            symbol_filter = None
+
+        market_filter = (qs.get("market") or ["ALL"])[0].strip().upper()
+        if market_filter not in ("ALL", "TW", "TWO", "US", "JP"):
+            market_filter = "ALL"
+        market_filter = None if market_filter == "ALL" else market_filter
+
+        major_only_raw = (qs.get("major_only") or [""])[0].strip().lower()
+        major_only = major_only_raw in ("1", "true", "yes")
+
+        result = build_watchlist_news(
+            watchlist_items,
+            force_refresh=force_refresh,
+            days=days,
+            symbol=symbol_filter,
+            market=market_filter,
+            major_only=major_only,
+        )
+        return self._json(200, result)
+
+    def _handle_watchlist_news_translate(self, body: bytes):
+        """Handle POST /api/watchlist/news/translate"""
+        # Cap body size at 16 KB
+        if len(body) > 16 * 1024:
+            return self._json(400, {"ok": False, "error": "request body too large (max 16 KB)"})
+
+        try:
+            payload = json.loads(body.decode("utf-8")) if body else {}
+        except Exception as exc:
+            return self._json(400, {"ok": False, "error": f"invalid JSON: {exc}"})
+
+        if not isinstance(payload, dict):
+            return self._json(400, {"ok": False, "error": "invalid payload"})
+
+        article_id = str(payload.get("id") or "").strip()
+        text = str(payload.get("text") or "").strip()
+        source_lang = str(
+            payload.get("sourceLang") or payload.get("source_lang") or payload.get("lang") or "auto"
+        ).strip()
+        if not source_lang or source_lang.lower() in ("zh-hant", "zh-tw", "zh_tw", "zh-hant-tw"):
+            source_lang = "auto"
+
+        if not article_id:
+            return self._json(400, {"ok": False, "error": "missing article id"})
+        if not text:
+            return self._json(400, {"ok": False, "error": "missing text"})
+        if len(text) > 4000:
+            return self._json(400, {"ok": False, "error": "text too long (max 4000 chars)"})
+
+        result = translate_article_summary(article_id, text, source_lang=source_lang)
+        return self._json(200, result)
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path.startswith("/locales/"):
+            return self._serve_locale_json(parsed.path)
+        if parsed.path == "/robots.txt":
+            return self._serve_root_file("robots.txt", "text/plain; charset=utf-8")
+        if parsed.path == "/sitemap.xml":
+            return self._serve_root_file("sitemap.xml", "application/xml; charset=utf-8")
         if not parsed.path.startswith("/api/"):
             return super().do_GET()
         qs = urllib.parse.parse_qs(parsed.query)
@@ -3139,6 +3275,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(200, load_saved_state())
             if parsed.path == "/api/watchlist":
                 return self._json(200, load_watchlist())
+            if parsed.path == "/api/watchlist/news":
+                return self._handle_watchlist_news(qs)
             if parsed.path == "/api/portfolio":
                 return self._json(200, load_portfolio_ledger())
             if parsed.path == "/api/portfolio/resolve":

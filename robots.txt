@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ricky5932tw.github.io/market-terminal/sitemap.xml

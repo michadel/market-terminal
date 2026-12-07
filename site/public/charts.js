@@ -8,6 +8,42 @@
 (function (global) {
   'use strict';
 
+  const _chartInstances = new Set();
+
+  function _tr(key, vars, fb) {
+    if (global.QuantI18n && typeof global.QuantI18n.t === 'function') {
+      return global.QuantI18n.t(key, vars, fb);
+    }
+    return typeof fb === 'string' ? fb : String(key || '');
+  }
+
+  function escHtml(s) {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function refreshLocale() {
+    _chartInstances.forEach((inst) => {
+      if (!inst) return;
+      try {
+        if (typeof inst._renderPaneLegends === 'function') {
+          inst._renderPaneLegends(inst.lastHoverEntry);
+          inst._renderDrawings();
+          inst._renderIndicators();
+        } else if (typeof inst.render === 'function') {
+          if (typeof inst._computeStats === 'function') inst._computeStats();
+          inst.render();
+        }
+      } catch (_) {
+        /* ignore detached chart instances */
+      }
+    });
+  }
+
   function getThemeVars() {
     const cs = getComputedStyle(document.documentElement);
     const get = (name) => cs.getPropertyValue(name).trim();
@@ -118,6 +154,7 @@
       this.peSeries = null;
       this.peSeriesAll = [];
       this.peTargetLine = null;
+      _chartInstances.add(this);
       this.marginSeries = null;
       this.marginD1HistSeries = null;
       this.marginD1LineSeries = null;
@@ -812,6 +849,7 @@
       this.peSeries = null;
       this.peSeriesAll = [];
       this.peTargetLine = null;
+      _chartInstances.add(this);
       this.marginSeries = null;
       this.marginD1HistSeries = null;
       this.marginD1LineSeries = null;
@@ -1107,6 +1145,7 @@
           if (this.peTargetLine) {
             try { this.peSeries.removePriceLine(this.peTargetLine); } catch (_) {}
             this.peTargetLine = null;
+      _chartInstances.add(this);
           }
           if (pe.targetPe > 0) {
             this.peTargetLine = this.peSeries.createPriceLine({
@@ -1123,6 +1162,7 @@
           if (this.peTargetLine) {
             try { this.peSeries.removePriceLine(this.peTargetLine); } catch (_) {}
             this.peTargetLine = null;
+      _chartInstances.add(this);
           }
         }
       }
@@ -1547,7 +1587,7 @@
             <span class="pl-title">VOL</span>
             <b class="${isUp ? 'up' : 'down'}">${formatVolume(b.volume)}</b>
             ${vmaHtml}
-            <span>量比 <b class="${ratioCls}">${volRatio !== null ? volRatio.toFixed(2) + 'x' : '--'}</b></span>
+            <span>${escHtml(_tr('charts.volRatio', null, '量比'))} <b class="${ratioCls}">${volRatio !== null ? volRatio.toFixed(2) + 'x' : '--'}</b></span>
             ${zBadge}
           </div>
         `);
@@ -1587,7 +1627,7 @@
             rows.push(`
               <div class="pane-legend-row" style="top:${topPx}px; max-width:${plotW - 8}px;">
                 <span class="pl-title">PE</span>
-                <span class="neu">無內建 EPS — 請於「參數」輸入手動 EPS</span>
+                <span class="neu">${escHtml(_tr('charts.noEpsPrompt', null, '無內建 EPS — 請於「參數」輸入手動 EPS'))}</span>
               </div>
             `);
           } else {
@@ -1603,24 +1643,29 @@
             const fwdImp = pe.impFwdPrice !== null
               ? `${formatPrice(pe.impFwdPrice, this.decimals, this.tick)} (${pe.impFwdChgPct >= 0 ? '+' : ''}${pe.impFwdChgPct.toFixed(1)}%)`
               : '--';
+            const peTargetHtml = escHtml(
+              _tr('charts.peTargetSummary', { targetPe: pe.targetPe, ttm: '__TTM__', fwd: '__FWD__' }, '目標 {targetPe}x → TTM __TTM__ / Fwd __FWD__')
+            )
+              .replace('__TTM__', `<b>${escHtml(ttmImp)}</b>`)
+              .replace('__FWD__', `<b>${escHtml(fwdImp)}</b>`);
             rows.push(`
               <div class="pane-legend-row" style="top:${topPx}px; max-width:${plotW - 8}px;">
                 <span class="pl-title">PE</span>
                 <span><i class="vma-dot" style="background:#2962ff"></i>TTM <b>${curPe ? curPe.toFixed(1) + 'x' : '--'}</b></span>
                 <span><i class="vma-dot" style="background:#ff9800"></i>Fwd <b>${fwdPe ? fwdPe.toFixed(1) + 'x' : '--'}</b></span>
                 <span><i class="vma-dot" style="background:#e91e63"></i>MA <b>${maPe ? maPe.toFixed(1) + 'x' : '--'}</b> (${zText})</span>
-                <span class="pl-target">目標 ${pe.targetPe}x → TTM <b>${ttmImp}</b> / Fwd <b>${fwdImp}</b></span>
+                <span class="pl-target">${peTargetHtml}</span>
               </div>
             `);
           }
         } else if (kind === 'margin') {
           const m = this.marginData;
           if (!m || !m.hasData) {
-            const msg = m && m.reason ? m.reason : '融資資料載入中…';
+            const msg = m && m.reason ? m.reason : _tr('charts.marginLoading', null, '融資資料載入中…');
             rows.push(`
               <div class="pane-legend-row" style="top:${topPx}px; max-width:${plotW - 8}px;">
-                <span class="pl-title">${(m && m.label) || '融資餘額'}</span>
-                <span class="neu">${msg}</span>
+                <span class="pl-title">${escHtml((m && m.label) || _tr('charts.marginBalance', null, '融資餘額'))}</span>
+                <span class="neu">${escHtml(msg)}</span>
               </div>
             `);
           } else {
@@ -1628,34 +1673,36 @@
             let valTxt = '--';
             if (mv !== null && mv !== undefined && Number.isFinite(mv)) {
               if (m.unit === '張') {
-                valTxt = `${Math.round(mv).toLocaleString('en-US')} 張`;
+                valTxt = `${Math.round(mv).toLocaleString('en-US')} ${_tr('charts.marginUnitShares', null, '張')}`;
               } else if (m.unit === 'B USD') {
                 valTxt = `$${mv.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}B`;
               } else {
                 valTxt = `${mv.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${m.unit || ''}`.trim();
               }
             }
-            const cadTag = m.cadence === 'monthly' && e.marginDate ? `<span>月(${e.marginDate})</span>` : '';
+            const cadTag = m.cadence === 'monthly' && e.marginDate
+              ? `<span>${escHtml(_tr('charts.marginMonthlyTag', { date: e.marginDate }, `月(${e.marginDate})`))}</span>`
+              : '';
             const d1v = e.marginD1;
             const d2v = e.marginD2;
             let regHtml = '';
             if (Number.isFinite(d1v)) {
               if (d1v > 0) {
                 regHtml = Number.isFinite(d2v) && d2v < 0
-                  ? '<span class="up">鈍化↗</span>'
-                  : '<span class="up">加速↑</span>';
+                  ? `<span class="up">${escHtml(_tr('charts.regimeSlowing', null, '鈍化↗'))}</span>`
+                  : `<span class="up">${escHtml(_tr('charts.regimeAccelUp', null, '加速↑'))}</span>`;
               } else if (d1v < 0) {
                 regHtml = Number.isFinite(d2v) && d2v > 0
-                  ? '<span class="down">收斂↘</span>'
-                  : '<span class="down">加速↓</span>';
+                  ? `<span class="down">${escHtml(_tr('charts.regimeConverging', null, '收斂↘'))}</span>`
+                  : `<span class="down">${escHtml(_tr('charts.regimeAccelDown', null, '加速↓'))}</span>`;
               } else {
-                regHtml = '<span class="neu">持平</span>';
+                regHtml = `<span class="neu">${escHtml(_tr('charts.regimeFlat', null, '持平'))}</span>`;
               }
             }
             rows.push(`
               <div class="pane-legend-row" style="top:${topPx}px; max-width:${plotW - 8}px;">
-                <span class="pl-title">${m.label || '融資餘額'}</span>
-                <span><i class="vma-dot" style="background:#38bdf8"></i><b>${valTxt}</b></span>
+                <span class="pl-title">${escHtml(m.label || _tr('charts.marginBalance', null, '融資餘額'))}</span>
+                <span><i class="vma-dot" style="background:#38bdf8"></i><b>${escHtml(valTxt)}</b></span>
                 ${cadTag}
                 ${regHtml}
               </div>
@@ -1666,16 +1713,16 @@
           const d1Cls = Number.isFinite(d1v) ? (d1v >= 0 ? 'up' : 'down') : '';
           rows.push(`
             <div class="pane-legend-row" style="top:${topPx}px; max-width:${plotW - 8}px;">
-              <span class="pl-title">融資 d1</span>
-              <span>一階導數 · 斜率動能 <b class="${d1Cls}">${_formatDeriv(d1v)}</b></span>
+              <span class="pl-title">${escHtml(_tr('charts.marginD1Title', null, '融資 d1'))}</span>
+              <span>${escHtml(_tr('charts.marginD1Sub', null, '一階導數 · 斜率動能'))} <b class="${d1Cls}">${_formatDeriv(d1v)}</b></span>
             </div>
           `);
         } else if (kind === 'margin_d2') {
           const d2v = e.marginD2;
           rows.push(`
             <div class="pane-legend-row" style="top:${topPx}px; max-width:${plotW - 8}px;">
-              <span class="pl-title">融資 d2</span>
-              <span><i class="vma-dot" style="background:#c084fc"></i>二階導數 · 加速度拐點 <b style="color:#c084fc">${_formatDeriv(d2v)}</b></span>
+              <span class="pl-title">${escHtml(_tr('charts.marginD2Title', null, '融資 d2'))}</span>
+              <span><i class="vma-dot" style="background:#c084fc"></i>${escHtml(_tr('charts.marginD2Sub', null, '二階導數 · 加速度拐點'))} <b style="color:#c084fc">${_formatDeriv(d2v)}</b></span>
             </div>
           `);
         }
@@ -1818,8 +1865,10 @@
           const bx = Math.max(6, plotW - boxW - 6);
           const by = 6;
           parts.push(`<rect x="${bx}" y="${by}" width="${boxW}" height="${boxH}" fill="${t.headBg}" fill-opacity="0.88" stroke="${t.borderStrong}" stroke-width="0.8" />`);
-          parts.push(`<text x="${bx + 6}" y="${by + 12}" fill="#00ffbb" font-family="${t.fontMono}" font-size="8.5" font-weight="600">Smart 盈 ${formatVolume(summary.smartProfit)} / 虧 ${formatVolume(summary.smartLoss)}</text>`);
-          parts.push(`<text x="${bx + 6}" y="${by + 27}" fill="${t.textSecondary}" font-family="${t.fontMono}" font-size="8.5">Retail 盈 ${formatVolume(summary.retailProfit)} / 虧 ${formatVolume(summary.retailLoss)}</text>`);
+          const smartTxt = escHtml(_tr('charts.smartProfit', { win: formatVolume(summary.smartProfit), loss: formatVolume(summary.smartLoss) }, `Smart 盈 ${formatVolume(summary.smartProfit)} / 虧 ${formatVolume(summary.smartLoss)}`));
+          const retailTxt = escHtml(_tr('charts.retailProfit', { win: formatVolume(summary.retailProfit), loss: formatVolume(summary.retailLoss) }, `Retail 盈 ${formatVolume(summary.retailProfit)} / 虧 ${formatVolume(summary.retailLoss)}`));
+          parts.push(`<text x="${bx + 6}" y="${by + 12}" fill="#00ffbb" font-family="${t.fontMono}" font-size="8.5" font-weight="600">${smartTxt}</text>`);
+          parts.push(`<text x="${bx + 6}" y="${by + 27}" fill="${t.textSecondary}" font-family="${t.fontMono}" font-size="8.5">${retailTxt}</text>`);
         }
       }
 
@@ -2052,7 +2101,7 @@
           const barsCnt = Math.abs(Math.round(d.p2.logical - d.p1.logical));
           const isPos = diff >= 0;
           const col = isPos ? t.up : t.down;
-          const label = `${isPos ? '+' : ''}${global.QuantData.formatPrice(diff, this.decimals, this.tick)} (${isPos ? '+' : ''}${pct.toFixed(2)}%) · ${barsCnt}根`;
+          const label = `${isPos ? '+' : ''}${global.QuantData.formatPrice(diff, this.decimals, this.tick)} (${isPos ? '+' : ''}${pct.toFixed(2)}%) · ${_tr('charts.rulerBars', { bars: barsCnt }, `${barsCnt}根`)}`;
           const boxW = Math.max(126, Math.ceil(label.length * 6.3) + 14);
           const boxH = 19;
           const boxX = Math.max(4, Math.min(Math.max(4, plotW - boxW - 4), rx + rw / 2 - boxW / 2));
@@ -2104,6 +2153,7 @@
       this.axisW = 86;
       this.histW = 28;
       this._bindEvents();
+      _chartInstances.add(this);
     }
 
     setData(mc, decimals, tick) {
@@ -2332,7 +2382,7 @@
             return g && g.activeCount > 0 && g.bands && Array.isArray(g.bands.p50) && g.bands.p50.length > 1;
           })
         );
-        const msg = (this.forecast && this.forecast.statusText) || (hasAnyData ? '所有分組曲線已隱藏' : '尚無啟用模型預測');
+        const msg = (this.forecast && this.forecast.statusText) || (hasAnyData ? _tr('charts.allGroupsHidden', null, '所有分組曲線已隱藏') : _tr('charts.noEnabledForecast', null, '尚無啟用模型預測'));
         ctx.fillText(msg, w / 2, h / 2);
         return;
       }
@@ -2347,9 +2397,9 @@
       const plotH = Math.max(40, h - topPad - botPad);
 
       const groupStyle = {
-        composite: { color: t.accent, contrast: t.accentContrast || '#000000', label: '綜合', dash: [] },
-        tech: { color: '#38bdf8', contrast: '#04121d', label: 'K棒', dash: [] },
-        macro: { color: '#c084fc', contrast: '#160624', label: '總經', dash: [4, 2] }
+        composite: { color: t.accent, contrast: t.accentContrast || '#000000', label: _tr('models.compositeGroup', null, '綜合'), dash: [] },
+        tech: { color: '#38bdf8', contrast: '#04121d', label: _tr('models.techGroup', null, 'K棒'), dash: [] },
+        macro: { color: '#c084fc', contrast: '#160624', label: _tr('models.macroGroup', null, '總經'), dash: [4, 2] }
       };
 
       const activeStyle = groupStyle[activeKey] || groupStyle.composite;
@@ -2520,7 +2570,7 @@
       ctx.textAlign = 'right';
       ctx.fillText(`T+${horizonDays}D`, 8 + fanW, h - 8);
       ctx.textAlign = 'left';
-      ctx.fillText('分佈', histX, h - 8);
+      ctx.fillText(_tr('charts.distLabel', null, '分佈'), histX, h - 8);
 
       // Right-Axis Embedded Quantile Price Readouts (P90/P75/P50/P25/P10)
       this._drawQuantileAxis(ctx, {
@@ -2762,7 +2812,7 @@
       ctx.textAlign = 'right';
       ctx.fillText(`T+${horizonDays}D`, 8 + fanW, h - 8);
       ctx.textAlign = 'left';
-      ctx.fillText('分佈', histX, h - 8);
+      ctx.fillText(_tr('charts.distLabel', null, '分佈'), histX, h - 8);
 
       this._drawQuantileAxis(ctx, {
         plotW,
@@ -2964,9 +3014,11 @@
       this._plotRect = null;
       this._expandRect = null;
       this._hoverExpand = false;
-      this.statusText = '載入中…';
+      this.statusText = '';
+      this.statusKey = 'charts.loading';
       this.hoverIdx = null;
       if (this.canvas) this._bindEvents();
+      _chartInstances.add(this);
     }
 
     _computeDerivatives(values) {
@@ -3044,18 +3096,18 @@
     }
 
     _classifyRegime(d1Val, d2Val) {
-      if (!Number.isFinite(d1Val)) return { text: '持平', tone: 'neu' };
+      if (!Number.isFinite(d1Val)) return { text: _tr('charts.regimeFlat', null, '持平'), tone: 'neu' };
       if (d1Val > 0) {
         return Number.isFinite(d2Val) && d2Val < 0
-          ? { text: '鈍化↗', tone: 'up' }
-          : { text: '加速↑', tone: 'up' };
+          ? { text: _tr('charts.regimeSlowing', null, '鈍化↗'), tone: 'up' }
+          : { text: _tr('charts.regimeAccelUp', null, '加速↑'), tone: 'up' };
       }
       if (d1Val < 0) {
         return Number.isFinite(d2Val) && d2Val > 0
-          ? { text: '收斂↘', tone: 'down' }
-          : { text: '加速↓', tone: 'down' };
+          ? { text: _tr('charts.regimeConverging', null, '收斂↘'), tone: 'down' }
+          : { text: _tr('charts.regimeAccelDown', null, '加速↓'), tone: 'down' };
       }
-      return { text: '持平', tone: 'neu' };
+      return { text: _tr('charts.regimeFlat', null, '持平'), tone: 'neu' };
     }
 
     _findCrossings(pts, minGapPx) {
@@ -3164,7 +3216,8 @@
       this.d1 = deriv.d1;
       this.d2 = deriv.d2;
       this._computeStats();
-      this.statusText = this.points.length ? '' : '暫無資料';
+      this.statusText = '';
+      this.statusKey = this.points.length ? '' : 'charts.noDataShort';
       this.hoverIdx = null;
       this.render();
     }
@@ -3174,7 +3227,8 @@
       this.d1 = [];
       this.d2 = [];
       this._stats = null;
-      this.statusText = text || '暫無資料';
+      this.statusText = text || '';
+      this.statusKey = text ? '' : 'charts.noDataShort';
       this.hoverIdx = null;
       this.render();
     }
@@ -3265,7 +3319,8 @@
         ctx.font = `${expanded ? 12 : 9.5}px ${t.fontMono}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(this.statusText || '暫無資料', w / 2, h / 2);
+        const emptyTxt = this.statusText || _tr(this.statusKey || 'charts.noDataShort', null, '暫無資料');
+        ctx.fillText(emptyTxt, w / 2, h / 2);
         return;
       }
 
@@ -3590,7 +3645,7 @@
           ctx.fillText(this.opts.formatValue(gv.v), w - 4, ly);
         });
         ctx.restore();
-        drawBandTag(useLog ? '數值走勢 (對數)' : '數值走勢', padL + 4, valTop + 2, t.textSecondary, 9.5);
+        drawBandTag(useLog ? _tr('charts.valSeriesLog', null, '數值走勢 (對數)') : _tr('charts.valSeries', null, '數值走勢'), padL + 4, valTop + 2, t.textSecondary, 9.5);
       } else {
         ctx.save();
         ctx.font = `8px ${t.fontMono}`;
@@ -3730,7 +3785,7 @@
 
         // Left band micro-tag
         if (expanded) {
-          drawBandTag('d1 一階導數 · 斜率動能', padL + 4, d1Top + 2, t.textSecondary, 9.5);
+          drawBandTag(_tr('charts.d1Tag', null, 'd1 一階導數 · 斜率動能'), padL + 4, d1Top + 2, t.textSecondary, 9.5);
         } else {
           drawBandTag('d1', padL + 2, d1Top + 1, t.textSecondary, 7.5);
         }
@@ -3885,7 +3940,7 @@
 
         // Left band micro-tag
         if (expanded) {
-          drawBandTag('d2 二階導數 · 加速度拐點', padL + 4, d2Top + 2, d2Col, 9.5);
+          drawBandTag(_tr('charts.d2Tag', null, 'd2 二階導數 · 加速度拐點'), padL + 4, d2Top + 2, d2Col, 9.5);
         } else {
           drawBandTag('d2', padL + 2, d2Top + 1, d2Col, 7.5);
         }
@@ -4033,7 +4088,7 @@
         const segs = [
           {
             text: expanded
-              ? `${hp.date}  數值:${this.opts.formatValue(hp.value)}`
+              ? `${hp.date}  ${_tr('charts.hudValue', null, '數值')}:${this.opts.formatValue(hp.value)}`
               : `${this.opts.formatDate(hp.date)} ${this.opts.formatValue(hp.value)}`,
             color: t.textPrimary
           }
@@ -4080,15 +4135,15 @@
         ctx.fillText(spanTxt, padL, 3);
         const spanW = ctx.measureText(spanTxt).width;
         ctx.fillStyle = t.textSecondary;
-        ctx.fillText(`  區間位階 ${st.valPosPct}%`, padL + spanW, 3);
+        ctx.fillText(`  ${_tr('charts.rangePosPct', { pct: st.valPosPct }, `區間位階 ${st.valPosPct}%`)}`, padL + spanW, 3);
 
         // Right legend cues
         ctx.textAlign = 'right';
         let rx = padL + plotW;
         const legends = [
-          { text: '── 0軸', color: t.textPrimary },
-          { text: '◆ d2拐點', color: d2Col },
-          { text: '● d1轉折', color: t.up }
+          { text: _tr('charts.legendZeroAxis', null, '── 0軸'), color: t.textPrimary },
+          { text: _tr('charts.legendD2Inflect', null, '◆ d2拐點'), color: d2Col },
+          { text: _tr('charts.legendD1Turn', null, '● d1轉折'), color: t.up }
         ];
         legends.forEach((lg) => {
           ctx.fillStyle = lg.color;
@@ -4137,7 +4192,7 @@
 
         // Left date span + range position %
         const dateTxt = `${this.opts.formatDate(this.points[0].date)}–${this.opts.formatDate(this.points[lastIdx].date)}`;
-        const posTxt = ` 區間${st.valPosPct}%`;
+        const posTxt = ` ${_tr('charts.rangePosShort', { pct: st.valPosPct }, `區間${st.valPosPct}%`)}`;
         ctx.beginPath();
         ctx.rect(padL, 0, Math.max(0, rightLimitX - padL), 13);
         ctx.clip();
@@ -4152,11 +4207,18 @@
     }
   }
 
+  if (global.QuantI18n && typeof global.QuantI18n.onChange === 'function') {
+    global.QuantI18n.onChange(function () {
+      refreshLocale();
+    });
+  }
+
   global.QuantCharts = {
     TVCandlestickChart,
     MonteCarloChart,
     MacroLineChart,
     renderSpreadSparkline,
-    renderMiniWeeklySparkline
+    renderMiniWeeklySparkline,
+    refreshLocale
   };
 })(window);

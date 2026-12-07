@@ -19,6 +19,8 @@
 | 美債 10Y-2Y 利差 | 美國財政部 Par Yield Curve CSV (`par-yield-curve-rates-{year}.csv` + `current-month.csv`) | `5 分鐘` | 備援 Yahoo Finance `^TNX` 與 `2YY=F` |
 | USD/TWD 匯率 | Yahoo Finance `TWD=X` | `60 秒` | 同步供應總經面板與獨立記帳匯率換算 |
 | OpenRouter 用量 | OpenRouter 全球週 Token 排名 API | `5 分鐘` | 週流量、4 週趨勢與龍頭模型 |
+| 自選股新聞 | Yahoo Finance `/v1/finance/search` + Google News RSS | `12 分鐘` | 依市場語系抓取、跨來源去重；若更新無資料且仍有 2 小時內快取，可回退舊資料並標記 `stale` |
+| 新聞標題 / 摘要翻譯 | Google Translate 公開端點（免 API Key） | 成功結果 `12 小時` | 最多 2,000 筆記憶體快取；翻譯失敗時保留原文，不快取失敗結果 |
 
 ---
 
@@ -59,3 +61,57 @@
 | `POST` | `/api/state` | JSON State Body | 儲存工作區狀態至 `saved_state.json` |
 | `DELETE` | `/api/state` | — | 清除 `saved_state.json` |
 | `POST` | `/api/shutdown` | `{ "confirm": true }` | 安全關閉所有由終端啟動的 QuantGlass 子程序並終止 `server.py` |
+
+### 2.5 多語系字典與靜態 SEO 端點
+
+| 方法 | 路徑 | 查詢參數 / 驗證規則 | 說明 |
+| :---: | :--- | :--- | :--- |
+| `GET` | `/locales/{lang}.json` | 僅允許 `zh-Hant`、`en`、`ja`、`zh-Hans`（拒絕路徑穿越與編碼跳脫字元） | 回傳前端四語系翻譯字典 JSON（`Cache-Control: no-cache`） |
+| `GET` | `/robots.txt` | — | 靜態搜尋引擎索引規則 |
+| `GET` | `/sitemap.xml` | — | 含四語系 `hreflang` 交替連結的 XML Sitemap |
+
+### 2.4 自選股重大新聞與翻譯
+
+使用者操作、篩選與降級行為請參閱 [自選股重大新聞使用指南](watchlist-news.md)。
+
+#### `GET /api/watchlist/news`
+
+從本地 `watchlist.json` 取得標的，並行查詢 Yahoo Finance 與 Google News RSS，再進行時間篩選、跨來源去重、主流媒體優先排序、重大事件分類及非繁中標題翻譯。
+
+| 查詢參數 | 預設值 | 說明 |
+| :--- | :--- | :--- |
+| `days` | `7` | 新聞時間窗；接受整數並限制在 `1–7` 天，前端提供 `1 / 3 / 7` 天快捷選項 |
+| `symbol` | 全部 | 只查詢指定自選股代碼；`ALL` 或省略表示全部 |
+| `market` | `ALL` | `ALL`、`TW`、`TWO`、`US`、`JP`；無效值回退為 `ALL` |
+| `major_only` | `false` | `1`、`true`、`yes` 時只保留重大事件 |
+| `refresh` | `false` | `1`、`true`、`yes` 時略過仍有效的新鮮快取並重新抓取 |
+
+成功回應為 HTTP `200`，主要欄位如下：
+
+| 欄位 | 說明 |
+| :--- | :--- |
+| `ok`、`updatedAt`、`cacheTtlSec` | 查詢狀態、UTC 更新時間與新鮮快取秒數（`720`） |
+| `stale` | 是否有標的使用 2 小時內的舊快取 |
+| `partialFailure`、`degradedSources` | 是否发生來源降級，以及去重後最多 20 筆來源錯誤識別 |
+| `count24h`、`totalCount` | 最近 24 小時新聞數與目前篩選結果總數 |
+| `items` | 新聞卡片陣列，含 `id`、`title`、`summary`、`url`、`publisher`、`publishedAt`、`symbols`、`markets`、`isMajor`、`eventLabel`、`eventType`、`relatedSources` 等 |
+
+#### `POST /api/watchlist/news/translate`
+
+按需將新聞摘要或指定文字翻譯為繁體中文。
+
+```json
+{
+  "id": "article-id",
+  "text": "Text to translate",
+  "lang": "auto"
+}
+```
+
+- `id`：必填，新聞卡片識別碼。
+- `text`：必填，最多 `4,000` 字元；整個請求 Body 上限 `16 KB`。
+- `lang`：選填，原文語系，預設 `auto`。
+- 成功回應包含 `{ ok, articleId, translated, text, fallbackReason }`；翻譯服務失敗時仍回傳原文並以 `fallbackReason` 說明。
+- Body 過大、JSON 無效、缺少 `id` / `text` 或文字超長時回傳 HTTP `400`。
+
+新聞與翻譯快取都在記憶體中，重新啟動伺服器即清空，不會新增私人 JSON 持久化檔。

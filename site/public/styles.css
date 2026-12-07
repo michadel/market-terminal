@@ -2749,6 +2749,7 @@ input[type="number"] {
    TERMINAL BODY & SLIM COLLAPSIBLE LEFT SIDEBAR
    ========================================================================== */
 .terminal-body {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -2758,13 +2759,14 @@ input[type="number"] {
 }
 
 .left-sidebar {
-  width: 252px;
+  position: relative;
+  width: 30px;
   flex-shrink: 0;
   display: flex;
   background: var(--bg-panel);
   min-height: 0;
-  overflow: hidden;
-  transition: width 140ms ease;
+  overflow: visible;
+  z-index: 45;
 }
 
 .left-sidebar.collapsed {
@@ -2840,13 +2842,22 @@ input[type="number"] {
   border-color: var(--status-red-border);
 }
 
+/* Stacked above the watchlist news drawer (z-index 60), which itself sits
+   above TradingView's pane-separator drag handle (z-index 50). */
 .sb-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 30px;
   width: 222px;
   min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
   background: var(--bg-panel);
+  border-right: 1px solid var(--border-strong);
+  box-shadow: 6px 0 20px rgba(0, 0, 0, 0.35);
+  z-index: 70;
 }
 
 .left-sidebar.collapsed .sb-drawer {
@@ -2867,12 +2878,17 @@ input[type="number"] {
 .sb-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 6px;
   height: 26px;
   min-height: 26px;
   padding: 0 8px;
   background: var(--bg-head);
   border-bottom: 1px solid var(--border);
+}
+
+.sb-head > .sb-badge:last-child {
+  margin-left: auto;
 }
 
 .sb-title {
@@ -3189,6 +3205,33 @@ input[type="number"] {
   color: var(--accent-contrast);
 }
 
+.sb-btn-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border-strong);
+  width: 100%;
+  overflow: hidden;
+}
+
+.sb-btn-grid .t-btn {
+  justify-content: center;
+  border-right: none;
+  background: var(--bg-panel);
+  padding: 5px 6px;
+  font-size: 10.5px;
+}
+
+.sb-btn-grid .t-btn:hover {
+  background: var(--bg-hover);
+}
+
+.sb-btn-grid .t-btn.active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
 .sb-field {
   display: flex;
   align-items: center;
@@ -3278,6 +3321,102 @@ input[type="number"] {
   padding: 0 3px;
 }
 
+.sb-lang-popover {
+  position: absolute;
+  left: calc(var(--sb-rail-w, 30px) + 6px);
+  bottom: 44px;
+  z-index: 55;
+  min-width: 132px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--bg-elevated, var(--bg-panel));
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+}
+
+.sb-lang-popover[hidden] {
+  display: none;
+}
+
+.sb-crosshair-popover {
+  position: absolute;
+  left: calc(var(--sb-rail-w, 30px) + 6px);
+  bottom: 70px;
+  z-index: 55;
+  min-width: 150px;
+  padding: 4px;
+  background: var(--bg-elevated, var(--bg-panel));
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+}
+
+.sb-crosshair-popover[hidden] {
+  display: none;
+}
+
+.sb-crosshair-popover .btn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: transparent;
+}
+
+.sb-crosshair-popover .t-btn {
+  border-right: none;
+  border: 1px solid transparent;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 8px;
+}
+
+.sb-lang-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sb-lang-option:hover {
+  background: var(--bg-hover);
+  border-color: var(--border);
+}
+
+.sb-lang-option.active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent-text, var(--accent));
+  font-weight: 600;
+}
+
+.sb-lang-option.active::after {
+  content: '●';
+  font-size: 8px;
+  color: var(--accent);
+}
+
+.sb-rail-btn.is-open {
+  color: var(--accent-text, var(--accent));
+  background: var(--accent-dim);
+  border-color: var(--accent);
+}
+
 /* ==========================================================================
    NARRATIVE 價格描述 & EMPTY WORKSPACE STATE
    ========================================================================== */
@@ -3334,7 +3473,7 @@ input[type="number"] {
 @media (max-width: 860px) {
   .left-sidebar {
     position: relative;
-    z-index: 40;
+    z-index: 45;
   }
 }
 
@@ -4635,3 +4774,571 @@ input[type="number"] {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================
+   Watchlist Major News Drawer (.wn-*)
+   Polarity-safe: uses only --bg-, --text-, --border, --accent,
+   --status-* tokens. NEVER uses --up/--down (per D-21).
+   ============================================================ */
+
+#btnWatchlistNews.wn-btn-news {
+  position: relative;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  height: 19px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-secondary);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+#btnWatchlistNews.wn-btn-news:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+#btnWatchlistNews.wn-btn-news.active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+#btnWatchlistNews.wn-btn-news.is-loading {
+  animation: wn-pulse 1.1s ease-in-out infinite;
+}
+
+#btnWatchlistNews.wn-btn-news:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@keyframes wn-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+.wn-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 13px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  line-height: 1;
+  color: var(--accent-text);
+  background: var(--accent-dim);
+  border-radius: 2px;
+}
+
+.wn-badge-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  background: var(--status-amber);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--bg-panel);
+}
+
+
+/* Drawer shell: floats over the left side of the main chart,
+   flush to the right edge of the left sidebar, no backdrop.
+   z-index 60 > 50: TradingView renders its pane-separator drag handle at
+   z-index 50 (9px tall, top:-4px, filled with separatorHoverColor = --accent
+   on hover). At 40 the handle painted a stray amber bar over the drawer list
+   and the chart separator showed through it, so the drawer must stack above
+   the chart's internal handles. */
+.wn-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 252px;
+  width: clamp(460px, 38vw, 580px);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border);
+  box-shadow: 8px 0 24px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  animation: wn-slide-in 160ms ease;
+}
+
+.left-sidebar.collapsed ~ .wn-drawer,
+.terminal-body .left-sidebar.collapsed + .wn-drawer {
+  left: 30px;
+}
+
+@keyframes wn-slide-in {
+  from { transform: translateX(-12px); opacity: 0.4; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+.wn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--bg-head);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.wn-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wn-head-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.wn-head-updated {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.wn-head-right {
+  display: flex;
+  gap: 6px;
+}
+
+.wn-btn-refresh,
+.wn-btn-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.wn-btn-refresh:hover,
+.wn-btn-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.wn-btn-refresh.is-loading {
+  animation: wn-pulse 1.1s ease-in-out infinite;
+}
+
+/* Two-row filter bar */
+.wn-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.wn-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wn-market-seg,
+.wn-time-seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.wn-seg-btn {
+  padding: 3px 9px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--bg-head);
+  border: none;
+  border-right: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.wn-seg-btn:last-child {
+  border-right: none;
+}
+
+.wn-seg-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.wn-seg-btn.active {
+  background: var(--accent-dim);
+  color: var(--accent-text);
+}
+
+.wn-symbol-select {
+  flex: 1 1 auto;
+  padding: 3px 6px;
+  font-size: 11px;
+  color: var(--text-primary);
+  background: var(--bg-head);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.wn-major-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.wn-matched-count {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Status pill + degraded popover */
+.wn-status-pill-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.wn-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 12px 0;
+  padding: 3px 8px;
+  font-size: 11px;
+  color: var(--status-amber-text);
+  background: var(--status-amber-bg);
+  border: 1px solid var(--status-amber-border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.wn-status-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--status-amber);
+  border-radius: 50%;
+}
+
+.wn-degraded-popover {
+  position: absolute;
+  top: 32px;
+  left: 12px;
+  right: 12px;
+  z-index: 60;
+  padding: 8px;
+  background: var(--bg-head);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+.wn-degraded-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.wn-degraded-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  background: var(--bg-panel);
+  border-radius: 4px;
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.wn-degraded-reason {
+  color: var(--status-amber-text);
+}
+
+.wn-btn-retry {
+  width: 100%;
+  padding: 5px 8px;
+  font-size: 11px;
+  color: var(--accent-text);
+  background: var(--accent-dim);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.wn-btn-retry:hover {
+  background: var(--bg-hover);
+}
+
+/* Headline wire list */
+.wn-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--bg-canvas);
+}
+
+.wn-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.wn-row:hover {
+  background: var(--bg-hover);
+}
+
+.wn-row.is-major {
+  border-left: 2px solid var(--accent);
+}
+
+.wn-time {
+  flex-shrink: 0;
+  width: 38px;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.wn-tags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.wn-sym-tag {
+  padding: 1px 5px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  background: var(--bg-head);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.wn-sym-tag:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.wn-sym-tag.is-active-chart {
+  color: var(--accent-text);
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+
+.wn-event-tag {
+  padding: 1px 5px;
+  font-size: 10px;
+  color: var(--accent-text);
+  background: var(--accent-dim);
+  border-radius: 3px;
+}
+
+.wn-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wn-chevron {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* Expanded detail panel */
+.wn-detail {
+  padding: 8px 12px 12px 58px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.wn-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 6px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.wn-summary-wrap {
+  margin-bottom: 8px;
+}
+
+.wn-summary-text {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.wn-summary-text.hidden {
+  display: none;
+}
+
+.wn-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wn-skeleton-line {
+  height: 10px;
+  background: linear-gradient(
+    90deg,
+    var(--bg-head) 25%,
+    var(--bg-hover) 50%,
+    var(--bg-head) 75%
+  );
+  background-size: 200% 100%;
+  border-radius: 3px;
+  animation: wn-shimmer 1.2s ease-in-out infinite;
+}
+
+.wn-skeleton-line:last-child {
+  width: 70%;
+}
+
+@keyframes wn-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.wn-lang-toggle-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* 次要：切換原文／翻譯，避免與「閱讀原文」主動按鈕混淆 */
+.wn-lang-toggle {
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--bg-head);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wn-lang-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+
+.wn-fallback-notice {
+  font-size: 10px;
+  color: var(--status-amber-text);
+}
+
+.wn-btn-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  font-size: 11px;
+  text-decoration: none;
+  color: var(--accent-text);
+  background: var(--accent-dim);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+}
+
+.wn-btn-open:hover {
+  background: var(--bg-hover);
+}
+
+/* Empty / error state */
+.wn-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 12px;
+  text-align: center;
+}
+
+.wn-empty-text {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.wn-empty .wn-btn-retry {
+  width: auto;
+  padding: 5px 16px;
+}
+
+/* Explicit [hidden] overrides for flex/inline-flex .wn-* elements */
+.wn-drawer[hidden],
+.wn-status-pill[hidden],
+.wn-degraded-popover[hidden],
+.wn-empty[hidden],
+.wn-badge[hidden],
+.wn-badge-dot[hidden] {
+  display: none !important;
+}
+
+.wn-status-pill-wrap:has(> .wn-status-pill[hidden]) {
+  display: none;
+}
+
+.wn-list:empty {
+  display: none;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+

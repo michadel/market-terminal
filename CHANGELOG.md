@@ -4,6 +4,21 @@
 
 ---
 
+## [2026-12-06]
+
+### Added
+- **四語系即時切換引擎（Zero-Dep i18n）**：新增 `site/public/i18n.js` 與四語系翻譯字典 `site/public/locales/{zh-Hant,en,ja,zh-Hans}.json`，支援透過 URL `?lang=`、`localStorage`、瀏覽器語系自動偵測，並可從左側欄地球圖示選單或「風格與 K 棒」即時切換；新增 `scripts/extract-i18n.mjs --check` 確保鍵值 100% 齊備，以及 `tests/test_i18n_server.py`、`tests/test_i18n_ui.mjs`。
+- **多語系 SEO 與安全靜態端點**：`server.py` 新增嚴格白名單驗證之 `GET /locales/{lang}.json`、`GET /robots.txt` 與 `GET /sitemap.xml`（含 `hreflang` 與 JSON-LD 結構化資料）。
+- **自選股重大新聞抽屜**：新增 `watchlist_news.py` 與 `site/public/watchlist-news.js`，提供 `GET /api/watchlist/news` 與 `POST /api/watchlist/news/translate`。彙整 Yahoo Finance 與 Google News RSS、跨來源 URL／48 小時窗口內標題相似度去重、主流財經媒體優先排序與多語關鍵字重大事件分類，並支援市場／個股／時間窗／重大事件篩選、免費即時翻譯、12 分鐘新鮮快取與 2 小時逾時舊資料保留；區分 `NewsSourceError` 來源失敗降級與單純無新聞回應。
+- **操作短片與 Read the Docs 升級**：新增 `docs/i18n-and-interface.md`、`docs/video-walkthroughs.md`、Bloomberg 風格客製化 Read the Docs 元件（Grid Cards、多系統分頁教學與互動短片播放）及 4 部功能操作短片。
+
+### Changed
+- **日／週／月 K 線十字線連動移至左側圖示列**：頂部工具列精簡版面，`#btnCrosshairSync` 移至左側欄底部，點擊彈出「垂直連動 / 水平連動」快速開關。
+- **左側欄改為浮層抽屜**：固定在 30px 圖示列，展開時以 222px 抽屜浮出覆蓋圖表（含右側邊框與陰影），不再推擠主內容寬度。
+- **配色與 K 棒設定移至左側欄**：頂部工具列移除 `Bloomberg / TradingView / Binance / IBKR`、`綠漲紅跌 / 紅漲綠跌`、`實心 / 空心` 三組按鈕，改集中到左側欄「風格與 K 棒」頁籤（兩欄按鈕格），頂部僅保留狀態儲存與閃爍模式。
+
+---
+
 ## [2026-12-03]
 
 ### Added

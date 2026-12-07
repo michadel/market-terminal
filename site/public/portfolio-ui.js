@@ -23,7 +23,10 @@
     refreshing: false,
     saving: false,
     statusMsg: '',
+    statusKey: null,
+    statusVars: null,
     statusKind: '', // '' | 'ok' | 'err' | 'warn'
+    langSubscribed: false,
     editingKey: null, // null or `${market}:${symbol}`
     manualModalKey: null,
     comparisonSort: 'current-desc',
@@ -57,6 +60,39 @@
     return global.PortfolioEngine;
   }
 
+  function t(key, vars, fb) {
+    if (global.QuantI18n && typeof global.QuantI18n.t === 'function') {
+      return global.QuantI18n.t(key, vars, fb);
+    }
+    let out = typeof fb === 'string' ? fb : String(key || '');
+    if (vars && typeof vars === 'object') {
+      out = out.replace(/\{([A-Za-z0-9_.-]+)\}/g, (m, k) =>
+        Object.prototype.hasOwnProperty.call(vars, k) && vars[k] !== undefined && vars[k] !== null
+          ? String(vars[k])
+          : m
+      );
+    }
+    return out;
+  }
+
+  function numLocale() {
+    const lang = global.QuantI18n && typeof global.QuantI18n.getLang === 'function'
+      ? global.QuantI18n.getLang()
+      : 'zh-Hant';
+    if (lang === 'en') return 'en-US';
+    if (lang === 'ja') return 'ja-JP';
+    if (lang === 'zh-Hans') return 'zh-CN';
+    return 'zh-TW';
+  }
+
+  function translateSource(src) {
+    if (!src) return '';
+    if (src === 'K棒即時報價') return t('portfolio.sourceLiveQuote', undefined, src);
+    if (src === 'K棒即時匯率') return t('portfolio.sourceLiveFx', undefined, src);
+    if (src === 'K棒即時報價 (Yahoo)') return t('portfolio.sourceYahooQuote', undefined, src);
+    return src;
+  }
+
   function escapeHtml(str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
@@ -68,12 +104,12 @@
 
   function fmtInt(val) {
     if (val === undefined || val === null || !Number.isFinite(val)) return '—';
-    return new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 }).format(val);
+    return new Intl.NumberFormat(numLocale(), { maximumFractionDigits: 0 }).format(val);
   }
 
   function fmtNum(val, maxFrac) {
     if (val === undefined || val === null || !Number.isFinite(val)) return '—';
-    return new Intl.NumberFormat('zh-TW', {
+    return new Intl.NumberFormat(numLocale(), {
       minimumFractionDigits: 0,
       maximumFractionDigits: maxFrac === undefined ? 2 : maxFrac,
     }).format(val);
@@ -82,7 +118,7 @@
   function fmtPrice(val, currency) {
     if (val === undefined || val === null || !Number.isFinite(val)) return '—';
     const frac = currency === 'JPY' ? 1 : currency === 'TWD' ? 2 : 2;
-    return new Intl.NumberFormat('zh-TW', {
+    return new Intl.NumberFormat(numLocale(), {
       minimumFractionDigits: 0,
       maximumFractionDigits: frac,
     }).format(val);
@@ -205,13 +241,13 @@
 
     if (typeof state.getActiveSymbol === 'function') {
       const activeSym = state.getActiveSymbol();
-      if (activeSym) addCandidate(activeSym, '', '目前K棒');
+      if (activeSym) addCandidate(activeSym, '', t('portfolio.sourceCurrentK', undefined, '目前K棒'));
     }
 
     if (typeof state.getWatchlist === 'function') {
       const wl = state.getWatchlist() || [];
       wl.forEach((it) => {
-        if (it && it.symbol) addCandidate(it.symbol, it.name || '', '自選股');
+        if (it && it.symbol) addCandidate(it.symbol, it.name || '', t('portfolio.sourceWatchlist', undefined, '自選股'));
       });
     }
 
@@ -219,14 +255,14 @@
       Object.keys(qd.ASSETS).forEach((sym) => {
         const asset = qd.ASSETS[sym];
         if (asset && asset.source === 'live') {
-          addCandidate(sym, asset.name || '', 'K棒快取');
+          addCandidate(sym, asset.name || '', t('portfolio.sourceCache', undefined, 'K棒快取'));
         }
       });
     }
 
     if (qd && Array.isArray(qd.QUICK_UNIVERSE)) {
       qd.QUICK_UNIVERSE.forEach((u) => {
-        if (u && u.symbol) addCandidate(u.symbol, u.name || '', '常用標的');
+        if (u && u.symbol) addCandidate(u.symbol, u.name || '', t('portfolio.sourcePopular', undefined, '常用標的'));
       });
     }
 
@@ -323,7 +359,8 @@
     const seq = ++state.resolveSeq;
     const quiet = Boolean(opts && opts.quiet);
     if (!quiet) {
-      setFormHint(`正在掃描 ${mkt === 'AUTO' ? '台股上市櫃 / 美股' : mkt}：${q}…`, '');
+      const mktLabel = mkt === 'AUTO' ? t('portfolio.scanningAuto', undefined, '台股上市櫃 / 美股') : mkt;
+      setFormHint(t('portfolio.scanningMarket', { market: mktLabel, query: q }, `正在掃描 ${mktLabel}：${q}…`), '');
     }
 
     try {
@@ -389,7 +426,17 @@
       };
 
       setFormHint(
-        `已辨識：${draft.market}:${draft.symbol} · ${draft.name} · 現價 ${draft.currency} ${fmtPrice(draft.price, draft.currency)}`,
+        t(
+          'portfolio.resolvedPreview',
+          {
+            market: draft.market,
+            symbol: draft.symbol,
+            name: draft.name,
+            currency: draft.currency,
+            price: fmtPrice(draft.price, draft.currency),
+          },
+          `已辨識：${draft.market}:${draft.symbol} · ${draft.name} · 現價 ${draft.currency} ${fmtPrice(draft.price, draft.currency)}`
+        ),
         'up'
       );
       return draft;
@@ -397,7 +444,10 @@
       if (seq === state.resolveSeq) {
         state.resolvedDraft = null;
         if (!quiet) {
-          setFormHint(`無法自動辨識 ${q}（若為日股請將市場改為 JP）`, 'down');
+          setFormHint(
+            t('portfolio.unresolvedHint', { query: q }, `無法自動辨識 ${q}（若為日股請將市場改為 JP）`),
+            'down'
+          );
         }
       }
       return null;
@@ -537,7 +587,7 @@
         } else {
           saveLocalBackup();
         }
-        setStatus('已從本機後端載入帳本', 'ok');
+        setStatusKey('portfolio.loadedFromBackend', null, '已從本機後端載入帳本', 'ok');
         if (state.mode === 'local' && (state.ledger.portfolio.holdings || []).length > 0 && !evalRes.complete) {
           void refreshMarketQuotes();
         }
@@ -546,9 +596,9 @@
       const backup = loadLocalBackup();
       if (backup) {
         state.ledger = normalizeLedger(backup);
-        setStatus('後端離線，已載入瀏覽器暫存帳本', 'warn');
+        setStatusKey('portfolio.offlineCached', null, '後端離線，已載入瀏覽器暫存帳本', 'warn');
       } else {
-        setStatus('後端尚未連線（可先使用示範模式或新增持股）', 'warn');
+        setStatusKey('portfolio.offlineNew', null, '後端尚未連線（可先使用示範模式或新增持股）', 'warn');
       }
     } finally {
       state.loading = false;
@@ -590,10 +640,17 @@
       }
       state.ledger = normalizeLedger(data);
       saveLocalBackup();
-      if (!silent) setStatus('帳本已儲存至 portfolio_ledger.json', 'ok');
+      if (!silent) setStatusKey('portfolio.savedToLedger', null, '帳本已儲存至 portfolio_ledger.json', 'ok');
       return true;
     } catch (err) {
-      if (!silent) setStatus(`後端儲存失敗（已暫存瀏覽器）：${err.message}`, 'warn');
+      if (!silent) {
+        setStatusKey(
+          'portfolio.saveFailedCached',
+          { msg: err.message },
+          `後端儲存失敗（已暫存瀏覽器）：${err.message}`,
+          'warn'
+        );
+      }
       return false;
     } finally {
       state.saving = false;
@@ -609,7 +666,7 @@
       symbol: h.symbol,
     }));
     state.refreshing = true;
-    setStatus('正在向 Yahoo Finance 更新最新報價與匯率…', '');
+    setStatusKey('portfolio.updatingQuotes', null, '正在向 Yahoo Finance 更新最新報價與匯率…', '');
     render();
 
     try {
@@ -640,14 +697,24 @@
         saveLocalBackup();
       }
       if (data.rateLimited) {
-        setStatus('行情來源速率受限 (HTTP 429)，已保留先前快取報價', 'warn');
+        setStatusKey('portfolio.rateLimited429', null, '行情來源速率受限 (HTTP 429)，已保留先前快取報價', 'warn');
       } else if (data.errors && data.errors.length) {
-        setStatus(`已更新報價，但有 ${data.errors.length} 項提醒`, 'warn');
+        setStatusKey(
+          'portfolio.updatedWithErrors',
+          { count: data.errors.length },
+          `已更新報價，但有 ${data.errors.length} 項提醒`,
+          'warn'
+        );
       } else {
-        setStatus('報價與匯率已更新', 'ok');
+        setStatusKey('portfolio.quotesUpdated', null, '報價與匯率已更新', 'ok');
       }
     } catch (err) {
-      setStatus(`更新行情失敗（已保留舊快取）：${err.message}`, 'err');
+      setStatusKey(
+        'portfolio.updateFailedCached',
+        { msg: err.message },
+        `更新行情失敗（已保留舊快取）：${err.message}`,
+        'err'
+      );
     } finally {
       state.refreshing = false;
       render();
@@ -656,7 +723,23 @@
 
   function setStatus(msg, kind) {
     state.statusMsg = msg || '';
+    state.statusKey = null;
+    state.statusVars = null;
     state.statusKind = kind || '';
+  }
+
+  function setStatusKey(key, vars, fb, kind) {
+    state.statusKey = key;
+    state.statusVars = vars || null;
+    state.statusMsg = t(key, vars, fb);
+    state.statusKind = kind || '';
+  }
+
+  function activeStatusMessage() {
+    if (state.statusKey) {
+      return t(state.statusKey, state.statusVars, state.statusMsg);
+    }
+    return state.statusMsg;
   }
 
   function buildPieGradient(slices, total) {
@@ -743,12 +826,14 @@
         });
       }
     });
+    const cashLabel = t('portfolio.cash', undefined, '現金');
+    const unallocatedLabel = t('portfolio.unallocated', undefined, '未配置');
     const unallocatedTarget = Math.max(0, 100 - targetSum - cashTargetWeightPct);
     if (cashTargetWeightPct > 0) {
-      targetSlices.push({ id: '__cash__', name: '現金', pct: cashTargetWeightPct, color: eng.CASH_COLOR });
+      targetSlices.push({ id: '__cash__', name: cashLabel, pct: cashTargetWeightPct, color: eng.CASH_COLOR });
     }
     if (unallocatedTarget > 0) {
-      targetSlices.push({ id: '__unallocated__', name: '未配置', pct: unallocatedTarget, color: eng.UNALLOCATED_COLOR });
+      targetSlices.push({ id: '__unallocated__', name: unallocatedLabel, pct: unallocatedTarget, color: eng.UNALLOCATED_COLOR });
     }
 
     const isCurrentValid = complete && totalAssetsTwd > 0;
@@ -769,7 +854,7 @@
       });
       const cashPct = totalCashTwd != null ? (totalCashTwd / totalAssetsTwd) * 100 : 0;
       if (cashPct > 0) {
-        currentSlices.push({ id: '__cash__', name: '現金', pct: cashPct, color: eng.CASH_COLOR });
+        currentSlices.push({ id: '__cash__', name: cashLabel, pct: cashPct, color: eng.CASH_COLOR });
       }
     }
 
@@ -798,7 +883,7 @@
     if (cashTargetWeightPct > 0 || (currentCashPct ?? 0) > 0) {
       comparisonRows.push({
         id: '__cash__',
-        name: '現金',
+        name: cashLabel,
         color: eng.CASH_COLOR,
         currentPct: currentCashPct,
         targetPct: cashTargetWeightPct,
@@ -807,7 +892,7 @@
     if (unallocatedTarget > 0) {
       comparisonRows.push({
         id: '__unallocated__',
-        name: '未配置',
+        name: unallocatedLabel,
         color: eng.UNALLOCATED_COLOR,
         currentPct: undefined,
         targetPct: unallocatedTarget,
@@ -846,7 +931,7 @@
     if (cashTargetWeightPct > 0 || (currentCashPct ?? 0) > 0) {
       legendRows.push({
         id: '__cash__',
-        name: '現金',
+        name: cashLabel,
         pct: cashTargetWeightPct,
         currentPct: currentCashPct,
         gapPct: currentCashPct === undefined ? undefined : cashTargetWeightPct - currentCashPct,
@@ -881,13 +966,20 @@
                 );
                 const gapTxt =
                   Math.abs(r.gapPct) < 0.05
-                    ? '已達目標'
+                    ? t('portfolio.reachedTarget', undefined, '已達目標')
                     : r.gapPct > 0
-                    ? `還差 ${r.gapPct.toFixed(1)} pp`
-                    : `超出 ${Math.abs(r.gapPct).toFixed(1)} pp`;
+                    ? t('portfolio.underGap', { gap: r.gapPct.toFixed(1) }, `還差 ${r.gapPct.toFixed(1)} pp`)
+                    : t('portfolio.overGap', { gap: Math.abs(r.gapPct).toFixed(1) }, `超出 ${Math.abs(r.gapPct).toFixed(1)} pp`);
                 const actionTxt =
                   !r.isCash && r.suggestedShares > 0
-                    ? ` · 建議${r.side === 'sell' ? '賣出' : '買進'} ${fmtInt(r.suggestedShares)} 股`
+                    ? r.side === 'sell'
+                      ? t('portfolio.suggestSell', { shares: fmtInt(r.suggestedShares) }, ` · 建議賣出 ${fmtInt(r.suggestedShares)} 股`)
+                      : t('portfolio.suggestBuy', { shares: fmtInt(r.suggestedShares) }, ` · 建議買進 ${fmtInt(r.suggestedShares)} 股`)
+                    : '';
+                const curStr = r.currentPct !== undefined ? r.currentPct.toFixed(1) + '%' : '—';
+                const relStr =
+                  rel !== undefined && Number.isFinite(rel)
+                    ? t('portfolio.relPctSuffix', { rel: `${rel > 0 ? '+' : ''}${rel.toFixed(1)}%` }, ` (相對 ${rel > 0 ? '+' : ''}${rel.toFixed(1)}%)`)
                     : '';
                 return `
                   <li class="pf-alert-item level-${level}">
@@ -897,8 +989,7 @@
                       <span class="pf-alert-gap mono">${escapeHtml(gapTxt)}${escapeHtml(actionTxt)}</span>
                     </div>
                     <div class="pf-alert-sub mono">
-                      目前 ${r.currentPct !== undefined ? r.currentPct.toFixed(1) + '%' : '—'} / 目標 ${r.pct.toFixed(1)}%
-                      ${rel !== undefined && Number.isFinite(rel) ? ` (相對 ${rel > 0 ? '+' : ''}${rel.toFixed(1)}%)` : ''}
+                      ${escapeHtml(t('portfolio.curTargetRel', { cur: curStr, tgt: r.pct.toFixed(1) }, `目前 ${curStr} / 目標 ${r.pct.toFixed(1)}%`))}${escapeHtml(relStr)}
                     </div>
                   </li>
                 `;
@@ -913,16 +1004,16 @@
       <section class="pane pf-panel">
         <div class="pane-head">
           <div class="head-left">
-            <h2 class="pane-title">配置比較與再平衡雷達</h2>
+            <h2 class="pane-title">${escapeHtml(t('portfolio.comparisonTitle', undefined, '配置比較與再平衡雷達'))}</h2>
           </div>
           <div class="pf-head-tools mono">
             <label class="pf-inline-label">
-              排序
+              ${escapeHtml(t('portfolio.sortLabel', undefined, '排序'))}
               <select id="pfComparisonSort" class="pf-select mono">
-                <option value="current-desc" ${state.comparisonSort === 'current-desc' ? 'selected' : ''}>目前比例 高→低</option>
-                <option value="current-asc" ${state.comparisonSort === 'current-asc' ? 'selected' : ''}>目前比例 低→高</option>
-                <option value="target-desc" ${state.comparisonSort === 'target-desc' ? 'selected' : ''}>目標比例 高→低</option>
-                <option value="target-asc" ${state.comparisonSort === 'target-asc' ? 'selected' : ''}>目標比例 低→高</option>
+                <option value="current-desc" ${state.comparisonSort === 'current-desc' ? 'selected' : ''}>${escapeHtml(t('portfolio.sortCurDesc', undefined, '目前比例 高→低'))}</option>
+                <option value="current-asc" ${state.comparisonSort === 'current-asc' ? 'selected' : ''}>${escapeHtml(t('portfolio.sortCurAsc', undefined, '目前比例 低→高'))}</option>
+                <option value="target-desc" ${state.comparisonSort === 'target-desc' ? 'selected' : ''}>${escapeHtml(t('portfolio.sortTgtDesc', undefined, '目標比例 高→低'))}</option>
+                <option value="target-asc" ${state.comparisonSort === 'target-asc' ? 'selected' : ''}>${escapeHtml(t('portfolio.sortTgtAsc', undefined, '目標比例 低→高'))}</option>
               </select>
             </label>
           </div>
@@ -931,7 +1022,7 @@
           <div class="pf-pies-col">
             <div class="pf-pies-row">
               <div class="pf-pie-box">
-                <div class="pf-pie-title mono">目標配置</div>
+                <div class="pf-pie-title mono">${escapeHtml(t('portfolio.targetAlloc', undefined, '目標配置'))}</div>
                 <div class="pf-pie" style="width:${pieSize}px;height:${pieSize}px;background:${buildPieGradient(targetSlices, totalTargetWeight)}">
                   ${targetLabels
                     .map(
@@ -942,7 +1033,7 @@
                 </div>
               </div>
               <div class="pf-pie-box">
-                <div class="pf-pie-title mono">目前配置</div>
+                <div class="pf-pie-title mono">${escapeHtml(t('portfolio.currentAlloc', undefined, '目前配置'))}</div>
                 <div class="pf-pie" style="width:${pieSize}px;height:${pieSize}px;background:${
                   isCurrentValid ? buildPieGradient(currentSlices, totalCurrentWeight) : 'var(--bg-hover)'
                 }">
@@ -954,7 +1045,7 @@
                               `<span class="pf-pie-lbl mono" style="left:${lb.x}px;top:${lb.y}px">${escapeHtml(lb.label)}</span>`
                           )
                           .join('')
-                      : `<span class="pf-pie-empty mono">${complete ? '尚無資產' : '估值不完整'}</span>`
+                      : `<span class="pf-pie-empty mono">${escapeHtml(complete ? t('portfolio.noAssets', undefined, '尚無資產') : t('portfolio.incompleteVal', undefined, '估值不完整'))}</span>`
                   }
                 </div>
               </div>
@@ -962,9 +1053,9 @@
 
             <div class="pf-comp-table mono">
               <div class="pf-comp-head">
-                <span>資產</span>
-                <span>目前</span>
-                <span>目標</span>
+                <span>${escapeHtml(t('portfolio.colAsset', undefined, '資產'))}</span>
+                <span>${escapeHtml(t('portfolio.colCurrent', undefined, '目前'))}</span>
+                <span>${escapeHtml(t('portfolio.colTarget', undefined, '目標'))}</span>
               </div>
               ${comparisonRows
                 .map(
@@ -983,14 +1074,14 @@
           <div class="pf-rebalance-col">
             <div class="pf-rebalance-settings mono">
               <label class="pf-setting-item">
-                <span>相對偏離門檻 (%)</span>
+                <span>${escapeHtml(t('portfolio.relDriftThreshold', undefined, '相對偏離門檻 (%)'))}</span>
                 <input type="number" id="pfGapThresholdInput" class="pf-input mono" step="0.5" min="0.1" max="10000" value="${gapThreshold}" />
               </label>
               <div class="pf-min-shares-grid">
                 ${eng.MARKETS.map(
                   (m) => `
                   <label class="pf-setting-item">
-                    <span>${m} 最小股數</span>
+                    <span>${escapeHtml(t('portfolio.minLotShares', { market: m }, `${m} 最小股數`))}</span>
                     <input type="number" class="pf-input mono pf-min-shares-inp" data-min-market="${m}" min="1" max="1000000" step="1" value="${
                       minSharesMap[m] || 1
                     }" />
@@ -1002,8 +1093,8 @@
             <div class="pf-alerts-wrap">
               ${
                 over.length || under.length || balanced.length
-                  ? `${renderAlertGroup('超出目標（減碼候選）', over)}${renderAlertGroup('低於目標（加碼候選）', under)}${renderAlertGroup('已達目標', balanced)}`
-                  : '<div class="pf-empty mono">尚無目標配置項目</div>'
+                  ? `${renderAlertGroup(t('portfolio.groupOver', undefined, '超出目標（減碼候選）'), over)}${renderAlertGroup(t('portfolio.groupUnder', undefined, '低於目標（加碼候選）'), under)}${renderAlertGroup(t('portfolio.groupBalanced', undefined, '已達目標'), balanced)}`
+                  : `<div class="pf-empty mono">${escapeHtml(t('portfolio.noTargetItems', undefined, '尚無目標配置項目'))}</div>`
               }
             </div>
           </div>
@@ -1087,22 +1178,22 @@
 
   function renderChartToolbarHtml(extraHtml) {
     const grans = [
-      ['1d', '日'],
-      ['1wk', '週'],
-      ['1mo', '月'],
+      ['1d', t('portfolio.granDay', undefined, '日')],
+      ['1wk', t('portfolio.granWeek', undefined, '週')],
+      ['1mo', t('portfolio.granMonth', undefined, '月')],
     ];
     const ranges = ['1M', '3M', '6M', 'YTD', '1Y', 'ALL'];
     return `
       <div class="pf-chart-tools mono">
-        <div class="pf-gran-group" role="group" aria-label="週期">
+        <div class="pf-gran-group" role="group" aria-label="${escapeHtml(t('portfolio.granAria', undefined, '週期'))}">
           ${grans
             .map(
               ([g, lbl]) =>
-                `<button type="button" class="pf-seg-btn ${state.granularity === g ? 'active' : ''}" data-pf-gran="${g}">${lbl}</button>`
+                `<button type="button" class="pf-seg-btn ${state.granularity === g ? 'active' : ''}" data-pf-gran="${g}">${escapeHtml(lbl)}</button>`
             )
             .join('')}
         </div>
-        <div class="pf-range-group" role="group" aria-label="長度">
+        <div class="pf-range-group" role="group" aria-label="${escapeHtml(t('portfolio.rangeAria', undefined, '長度'))}">
           ${ranges
             .map(
               (r) =>
@@ -1164,7 +1255,7 @@
         color: colorOf(`holding:${h.market}:${String(h.symbol || '').trim().toUpperCase()}`) || eng.ALLOCATION_PALETTE[idx % eng.ALLOCATION_PALETTE.length],
       }));
     const cashTarget = Number(portfolio.targetCashWeightPct) || 0;
-    if (cashTarget > 0) targetSlices.push({ name: '現金', pct: cashTarget, color: eng.CASH_COLOR });
+    if (cashTarget > 0) targetSlices.push({ name: t('portfolio.cash', undefined, '現金'), pct: cashTarget, color: eng.CASH_COLOR });
 
     const snapSlices = curSnap
       ? (curSnap.allocations || [])
@@ -1191,35 +1282,43 @@
         <div class="pf-tm-top">
           <div class="pf-tm-status mono">
             <span class="pf-tm-badge ${isLive ? 'live' : 'replay'}">
-              ${isLive ? `● LIVE ${escapeHtml(latestDate)}` : `⏪ 時光機唯讀預覽：${escapeHtml(curSnap.date)}`}
+              ${escapeHtml(
+                isLive
+                  ? t('portfolio.liveBadge', { date: latestDate }, `● LIVE ${latestDate}`)
+                  : t('portfolio.tmReadonly', { date: curSnap.date }, `⏪ 時光機唯讀預覽：${curSnap.date}`)
+              )}
             </span>
             ${
               baseSnap
-                ? `<span class="pf-tm-pin-badge">📌 A→B 對比：${escapeHtml(baseSnap.date)} → ${escapeHtml(curSnap.date)}</span>`
+                ? `<span class="pf-tm-pin-badge">${escapeHtml(
+                    t('portfolio.compareAB', { base: baseSnap.date, cur: curSnap.date }, `📌 A→B 對比：${baseSnap.date} → ${curSnap.date}`)
+                  )}</span>`
                 : ''
             }
           </div>
           <div class="pf-tm-actions mono">
             ${
               prevYearEnd
-                ? `<button type="button" class="t-btn" data-pf-jump="${escapeHtml(prevYearEnd.date)}">去年底</button>`
+                ? `<button type="button" class="t-btn" data-pf-jump="${escapeHtml(prevYearEnd.date)}">${escapeHtml(t('portfolio.prevYearEnd', undefined, '去年底'))}</button>`
                 : ''
             }
             ${
               ytdStart
-                ? `<button type="button" class="t-btn" data-pf-jump="${escapeHtml(ytdStart.date)}">今年起點</button>`
+                ? `<button type="button" class="t-btn" data-pf-jump="${escapeHtml(ytdStart.date)}">${escapeHtml(t('portfolio.ytdStart', undefined, '今年起點'))}</button>`
                 : ''
             }
             ${
               curSnap
-                ? `<button type="button" class="t-btn ${baseSnap ? 'active' : ''}" id="pfTmPinBtn">${
-                    baseSnap ? `取消基準 (${escapeHtml(baseSnap.date)})` : `📌 釘選 ${escapeHtml(curSnap.date)} 為基準 A`
-                  }</button>`
+                ? `<button type="button" class="t-btn ${baseSnap ? 'active' : ''}" id="pfTmPinBtn">${escapeHtml(
+                    baseSnap
+                      ? t('portfolio.clearBaseA', { date: baseSnap.date }, `取消基準 (${baseSnap.date})`)
+                      : t('portfolio.pinBaseA', { date: curSnap.date }, `📌 釘選 ${curSnap.date} 為基準 A`)
+                  )}</button>`
                 : ''
             }
             ${
               !isLive
-                ? `<button type="button" class="t-btn primary" id="pfTmBackLive">回到最新</button>`
+                ? `<button type="button" class="t-btn primary" id="pfTmBackLive">${escapeHtml(t('portfolio.backToLive', undefined, '回到最新'))}</button>`
                 : ''
             }
           </div>
@@ -1241,11 +1340,15 @@
       <section class="pane pf-panel">
         <div class="pane-head">
           <div class="head-left">
-            <h2 class="pane-title">資產快照歷史走勢</h2>
-            <span class="pane-tag mono">${state.mode === 'demo' ? '示範資料' : '台北時間每日快照'} · 共 ${sortedAsc.length} 筆</span>
+            <h2 class="pane-title">${escapeHtml(t('portfolio.historyTitle', undefined, '資產快照歷史走勢'))}</h2>
+            <span class="pane-tag mono">${escapeHtml(
+              state.mode === 'demo' ? t('portfolio.demoDataTag', undefined, '示範資料') : t('portfolio.taipeiDailyTag', undefined, '台北時間每日快照')
+            )} · ${escapeHtml(t('portfolio.totalRecords', { count: sortedAsc.length }, `共 ${sortedAsc.length} 筆`))}</span>
           </div>
           ${renderChartToolbarHtml(
-            `<button type="button" class="t-btn" id="pfToggleAddSnap">${state.showAddSnapForm ? '收合補登' : '+ 手動補登快照'}</button>`
+            `<button type="button" class="t-btn" id="pfToggleAddSnap">${escapeHtml(
+              state.showAddSnapForm ? t('portfolio.collapseAddSnap', undefined, '收合補登') : t('portfolio.addSnapBtn', undefined, '+ 手動補登快照')
+            )}</button>`
           )}
         </div>
         <div class="pf-history-body">
@@ -1254,33 +1357,33 @@
               ? `
             <form id="pfAddSnapForm" class="pf-add-snap-form">
               <label class="pf-field">
-                <span>快照日期</span>
+                <span>${escapeHtml(t('portfolio.snapDate', undefined, '快照日期'))}</span>
                 <input type="date" id="pfSnapDate" class="pf-input mono" value="${escapeHtml(latestDate)}" required />
               </label>
               <label class="pf-field">
-                <span>股票市值 (TWD)</span>
+                <span>${escapeHtml(t('portfolio.stockValueInput', undefined, '股票市值 (TWD)'))}</span>
                 <input type="number" id="pfSnapStock" class="pf-input mono" min="0" step="any" value="${
                   evaluation.complete && evaluation.totalStockTwd !== undefined ? Math.round(evaluation.totalStockTwd) : 0
                 }" required />
               </label>
               <label class="pf-field">
-                <span>現金水位 (TWD)</span>
+                <span>${escapeHtml(t('portfolio.cashValueInput', undefined, '現金水位 (TWD)'))}</span>
                 <input type="number" id="pfSnapCash" class="pf-input mono" min="0" step="any" value="${
                   evaluation.complete && evaluation.totalCashTwd !== undefined ? Math.round(evaluation.totalCashTwd) : 0
                 }" required />
               </label>
               <label class="pf-field">
-                <span>投入成本 (選填)</span>
+                <span>${escapeHtml(t('portfolio.costOptional', undefined, '投入成本 (選填)'))}</span>
                 <input type="number" id="pfSnapCost" class="pf-input mono" min="0" step="any" value="${
                   evaluation.totalCostBasisTwd !== undefined ? Math.round(evaluation.totalCostBasisTwd) : ''
-                }" placeholder="選填" />
+                }" placeholder="${escapeHtml(t('portfolio.optionalPlaceholder', undefined, '選填'))}" />
               </label>
               <label class="pf-field">
-                <span>備註 (選填)</span>
-                <input type="text" id="pfSnapNote" class="pf-input" maxlength="240" placeholder="例如：手動補登" />
+                <span>${escapeHtml(t('portfolio.noteOptional', undefined, '備註 (選填)'))}</span>
+                <input type="text" id="pfSnapNote" class="pf-input" maxlength="240" placeholder="${escapeHtml(t('portfolio.notePlaceholder', undefined, '例如：手動補登'))}" />
               </label>
               <div class="pf-cash-submit">
-                <button type="submit" class="t-btn primary">寫入快照</button>
+                <button type="submit" class="t-btn primary">${escapeHtml(t('portfolio.writeSnapBtn', undefined, '寫入快照'))}</button>
               </div>
             </form>
           `
@@ -1288,16 +1391,17 @@
           }
           ${
             rows.length === 0
-              ? '<div class="pf-empty mono">尚無每日資產紀錄。當持股報價與匯率完整時，系統將自動寫入今日快照。</div>'
+              ? `<div class="pf-empty mono">${escapeHtml(t('portfolio.emptyHistory', undefined, '尚無每日資產紀錄。當持股報價與匯率完整時，系統將自動寫入今日快照。'))}</div>`
               : `
-            <svg viewBox="0 0 ${width} ${height}" class="pf-history-svg" role="img" aria-label="每日總資產與個股堆疊走勢圖">
+            <svg viewBox="0 0 ${width} ${height}" class="pf-history-svg" role="img" aria-label="${escapeHtml(t('portfolio.historySvgAria', undefined, '每日總資產與個股堆疊走勢圖'))}">
               ${[0, 0.5, 1]
                 .map((frac) => {
                   const val = maxVal * frac;
                   const yy = y(val).toFixed(1);
+                  const unitLbl = t('portfolio.tenThousandUnit', { val: fmtInt(val / 10000) }, `${fmtInt(val / 10000)}萬`);
                   return `
                     <line x1="${pad.left}" x2="${width - pad.right}" y1="${yy}" y2="${yy}" stroke="var(--grid-line)" stroke-dasharray="3 3" />
-                    <text x="${pad.left - 8}" y="${Number(yy) + 4}" text-anchor="end" font-size="11" fill="var(--text-muted)" class="mono">${fmtInt(val / 10000)}萬</text>
+                    <text x="${pad.left - 8}" y="${Number(yy) + 4}" text-anchor="end" font-size="11" fill="var(--text-muted)" class="mono">${escapeHtml(unitLbl)}</text>
                   `;
                 })
                 .join('')}
@@ -1360,25 +1464,25 @@
       <section class="pane pf-panel">
         <div class="pane-head">
           <div class="head-left">
-            <h2 class="pane-title">跨年度月變化熱力矩陣 × 年度績效總表</h2>
-            <span class="pane-tag mono">純總資產變化 · 點擊月份直接定位時光機</span>
+            <h2 class="pane-title">${escapeHtml(t('portfolio.annualMatrixTitle', undefined, '跨年度月變化熱力矩陣 × 年度績效總表'))}</h2>
+            <span class="pane-tag mono">${escapeHtml(t('portfolio.annualMatrixSub', undefined, '純總資產變化 · 點擊月份直接定位時光機'))}</span>
           </div>
-          <span class="pane-ts mono">${annualRows.length ? `${annualRows[0].year} – ${annualRows[annualRows.length - 1].year}` : '無資料'}</span>
+          <span class="pane-ts mono">${escapeHtml(annualRows.length ? `${annualRows[0].year} – ${annualRows[annualRows.length - 1].year}` : t('common.noData', undefined, '無資料'))}</span>
         </div>
         <div class="pf-table-wrap">
           ${
             annualRows.length === 0
-              ? '<div class="pf-empty mono">尚無跨月資料可彙總</div>'
+              ? `<div class="pf-empty mono">${escapeHtml(t('portfolio.noMonthlyData', undefined, '尚無跨月資料可彙總'))}</div>`
               : `
             <table class="pf-heatmap-table mono">
               <thead>
                 <tr>
-                  <th>年度</th>
-                  ${months.map((m) => `<th>${m}月</th>`).join('')}
-                  <th class="num pf-hm-sep">期初</th>
-                  <th class="num">期末</th>
-                  <th class="num">年變化</th>
-                  <th class="num">現金比</th>
+                  <th>${escapeHtml(t('portfolio.colYear', undefined, '年度'))}</th>
+                  ${months.map((m) => `<th>${escapeHtml(t('portfolio.monthCell', { month: m }, `${m}月`))}</th>`).join('')}
+                  <th class="num pf-hm-sep">${escapeHtml(t('portfolio.colBegin', undefined, '期初'))}</th>
+                  <th class="num">${escapeHtml(t('portfolio.colEnd', undefined, '期末'))}</th>
+                  <th class="num">${escapeHtml(t('portfolio.colAnnualChg', undefined, '年變化'))}</th>
+                  <th class="num">${escapeHtml(t('portfolio.colCashRatio', undefined, '現金比'))}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1395,20 +1499,25 @@
                         const isPin = baseSnap && cell.date === baseSnap.date;
                         const cls = cell.pctChange >= 0 ? 'up' : 'down';
                         const alpha = Math.min(0.45, Math.max(0.12, Math.abs(cell.pctChange) / 15)).toFixed(2);
+                        const cellTitle = t(
+                          'portfolio.clickLocateSnap',
+                          { date: cell.date, val: fmtInt(cell.totalAssetsTwd) },
+                          `點擊定位時光機至 ${cell.date}（總資產 NT$ ${fmtInt(cell.totalAssetsTwd)}）`
+                        );
                         return `
                           <td>
                             <button type="button" class="pf-heat-cell ${cls} ${isCur ? 'is-cur' : ''} ${isPin ? 'is-pin' : ''}"
                               data-pf-mdate="${escapeHtml(cell.date)}"
                               style="--hm-alpha:${alpha}"
-                              title="點擊定位時光機至 ${escapeHtml(cell.date)}（總資產 NT$ ${fmtInt(cell.totalAssetsTwd)}）">
+                              title="${escapeHtml(cellTitle)}">
                               ${cell.pctChange > 0 ? '+' : ''}${cell.pctChange.toFixed(1)}%
                             </button>
                           </td>
                         `;
                       })
                       .join('')}
-                    <td class="num pf-hm-sep">${fmtInt(yRow.baseAssetsTwd / 10000)}萬</td>
-                    <td class="num">${fmtInt(yRow.endAssetsTwd / 10000)}萬</td>
+                    <td class="num pf-hm-sep">${escapeHtml(t('portfolio.tenThousandUnit', { val: fmtInt(yRow.baseAssetsTwd / 10000) }, `${fmtInt(yRow.baseAssetsTwd / 10000)}萬`))}</td>
+                    <td class="num">${escapeHtml(t('portfolio.tenThousandUnit', { val: fmtInt(yRow.endAssetsTwd / 10000) }, `${fmtInt(yRow.endAssetsTwd / 10000)}萬`))}</td>
                     <td class="num ${signClass(yRow.netChangeTwd)}">${fmtSignedPct(yRow.netChangePct)}</td>
                     <td class="num">${yRow.endCashPct.toFixed(1)}%</td>
                   </tr>
@@ -1429,64 +1538,86 @@
         <section class="pane pf-panel">
           <div class="pane-head">
             <div class="head-left">
-              <h2 class="pane-title">時光機快照預覽：${escapeHtml(curSnap.date)}</h2>
-              <span class="pane-tag mono">唯讀檢視（不影響真實帳本）</span>
+              <h2 class="pane-title">${escapeHtml(t('portfolio.tmPreviewTitle', { date: curSnap.date }, `時光機快照預覽：${curSnap.date}`))}</h2>
+              <span class="pane-tag mono">${escapeHtml(t('portfolio.tmReadonlyNote', undefined, '唯讀檢視（不影響真實帳本）'))}</span>
             </div>
-            <span class="pane-ts mono">${escapeHtml(curSnap.note || '自動紀錄快照')}</span>
+            <span class="pane-ts mono">${escapeHtml(curSnap.note || t('portfolio.autoSnapNote', undefined, '自動紀錄快照'))}</span>
           </div>
           <div class="pf-snap-preview">
             <div class="pf-snap-kpis">
               <div class="pf-kpi-card">
-                <div class="pf-kpi-lbl">當時總資產</div>
+                <div class="pf-kpi-lbl">${escapeHtml(t('portfolio.tmTotalAssets', undefined, '當時總資產'))}</div>
                 <div class="pf-kpi-val mono">NT$ ${fmtInt(curSnap.totalAssetsTwd)}</div>
                 <div class="pf-kpi-sub mono ${baseSnap ? signClass(curSnap.totalAssetsTwd - baseSnap.totalAssetsTwd) : ''}">
-                  ${
+                  ${escapeHtml(
                     baseSnap
-                      ? `較 ${escapeHtml(baseSnap.date)}：${fmtSignedTwd(curSnap.totalAssetsTwd - baseSnap.totalAssetsTwd)} (${fmtSignedPct(
-                          baseSnap.totalAssetsTwd > 0 ? ((curSnap.totalAssetsTwd - baseSnap.totalAssetsTwd) / baseSnap.totalAssetsTwd) * 100 : 0
-                        )})`
-                      : '期別快照淨值'
-                  }
+                      ? t(
+                          'portfolio.tmVsBase',
+                          {
+                            date: baseSnap.date,
+                            diff: fmtSignedTwd(curSnap.totalAssetsTwd - baseSnap.totalAssetsTwd),
+                            pct: fmtSignedPct(
+                              baseSnap.totalAssetsTwd > 0 ? ((curSnap.totalAssetsTwd - baseSnap.totalAssetsTwd) / baseSnap.totalAssetsTwd) * 100 : 0
+                            ),
+                          },
+                          `較 ${baseSnap.date}：${fmtSignedTwd(curSnap.totalAssetsTwd - baseSnap.totalAssetsTwd)} (${fmtSignedPct(
+                            baseSnap.totalAssetsTwd > 0 ? ((curSnap.totalAssetsTwd - baseSnap.totalAssetsTwd) / baseSnap.totalAssetsTwd) * 100 : 0
+                          )})`
+                        )
+                      : t('portfolio.tmPeriodNet', undefined, '期別快照淨值')
+                  )}
                 </div>
               </div>
               <div class="pf-kpi-card">
-                <div class="pf-kpi-lbl">股票 / 現金</div>
+                <div class="pf-kpi-lbl">${escapeHtml(t('portfolio.tmStockCash', undefined, '股票 / 現金'))}</div>
                 <div class="pf-kpi-val mono">${fmtInt(curStock)} / ${fmtInt(curCash)}</div>
                 <div class="pf-kpi-sub mono">
-                  ${
+                  ${escapeHtml(
                     baseSnap
-                      ? `股票 ${fmtSignedTwd(curStock - baseStock)} · 現金 ${fmtSignedTwd(curCash - baseCash)}`
-                      : `現金佔比 ${curSnap.totalAssetsTwd > 0 ? ((curCash / curSnap.totalAssetsTwd) * 100).toFixed(1) : '0.0'}%`
-                  }
+                      ? t(
+                          'portfolio.tmStockCashDiff',
+                          { stock: fmtSignedTwd(curStock - baseStock), cash: fmtSignedTwd(curCash - baseCash) },
+                          `股票 ${fmtSignedTwd(curStock - baseStock)} · 現金 ${fmtSignedTwd(curCash - baseCash)}`
+                        )
+                      : t(
+                          'portfolio.tmCashRatio',
+                          { pct: curSnap.totalAssetsTwd > 0 ? ((curCash / curSnap.totalAssetsTwd) * 100).toFixed(1) : '0.0' },
+                          `現金佔比 ${curSnap.totalAssetsTwd > 0 ? ((curCash / curSnap.totalAssetsTwd) * 100).toFixed(1) : '0.0'}%`
+                        )
+                  )}
                 </div>
               </div>
               <div class="pf-kpi-card">
-                <div class="pf-kpi-lbl">當時投入成本</div>
-                <div class="pf-kpi-val mono">${curCost !== undefined ? `NT$ ${fmtInt(curCost)}` : '舊快照未紀錄'}</div>
-                <div class="pf-kpi-sub mono">向下相容舊版快照</div>
+                <div class="pf-kpi-lbl">${escapeHtml(t('portfolio.tmInvestedCost', undefined, '當時投入成本'))}</div>
+                <div class="pf-kpi-val mono">${escapeHtml(
+                  curCost !== undefined ? `NT$ ${fmtInt(curCost)}` : t('portfolio.tmLegacyCostMissing', undefined, '舊快照未紀錄')
+                )}</div>
+                <div class="pf-kpi-sub mono">${escapeHtml(t('portfolio.tmLegacyCompat', undefined, '向下相容舊版快照'))}</div>
               </div>
               <div class="pf-kpi-card">
-                <div class="pf-kpi-lbl">當時未實現損益</div>
+                <div class="pf-kpi-lbl">${escapeHtml(t('portfolio.tmUnrealizedPl', undefined, '當時未實現損益'))}</div>
                 <div class="pf-kpi-val mono ${curPl !== undefined ? signClass(curPl) : ''}">${
                   curPl !== undefined ? fmtSignedTwd(curPl) : '—'
                 }</div>
-                <div class="pf-kpi-sub mono">${
-                  curPl !== undefined && curCost > 0 ? fmtSignedPct((curPl / curCost) * 100) : '含當期快照明細'
-                }</div>
+                <div class="pf-kpi-sub mono">${escapeHtml(
+                  curPl !== undefined && curCost > 0
+                    ? fmtSignedPct((curPl / curCost) * 100)
+                    : t('portfolio.tmContainsDetail', undefined, '含當期快照明細')
+                )}</div>
               </div>
             </div>
 
             <div class="pf-snap-body">
               <div class="pf-pies-row">
                 <div class="pf-pie-box">
-                  <div class="pf-pie-title mono">目標配置</div>
+                  <div class="pf-pie-title mono">${escapeHtml(t('portfolio.targetAlloc', undefined, '目標配置'))}</div>
                   <div class="pf-pie" style="width:120px;height:120px;background:${buildPieGradient(
                     targetSlices,
                     targetSlices.reduce((s, x) => s + x.pct, 0)
                   )}"></div>
                 </div>
                 <div class="pf-pie-box">
-                  <div class="pf-pie-title mono">${escapeHtml(curSnap.date)} 配置</div>
+                  <div class="pf-pie-title mono">${escapeHtml(t('portfolio.tmDateAlloc', { date: curSnap.date }, `${curSnap.date} 配置`))}</div>
                   <div class="pf-pie" style="width:120px;height:120px;background:${buildPieGradient(
                     snapSlices,
                     snapSlices.reduce((s, x) => s + x.pct, 0)
@@ -1498,10 +1629,10 @@
                 <table class="term-table mono pf-table">
                   <thead>
                     <tr>
-                      <th>資產項目</th>
-                      <th class="num">當時市值 (TWD)</th>
-                      ${baseSnap ? `<th class="num">較 ${escapeHtml(baseSnap.date)} 增減</th>` : ''}
-                      <th class="num">當時佔比</th>
+                      <th>${escapeHtml(t('portfolio.colAssetItem', undefined, '資產項目'))}</th>
+                      <th class="num">${escapeHtml(t('portfolio.colSnapshotValue', undefined, '當時市值 (TWD)'))}</th>
+                      ${baseSnap ? `<th class="num">${escapeHtml(t('portfolio.colDiffVsBase', { date: baseSnap.date }, `較 ${baseSnap.date} 增減`))}</th>` : ''}
+                      <th class="num">${escapeHtml(t('portfolio.colSnapshotWeight', undefined, '當時佔比'))}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1542,35 +1673,38 @@
       <section class="pane pf-panel">
         <div class="pane-head">
           <div class="head-left">
-            <h2 class="pane-title">快照紀錄管理</h2>
-            <span class="pane-tag mono">共 ${sortedAsc.length} 筆</span>
+            <h2 class="pane-title">${escapeHtml(t('portfolio.snapMgmtTitle', undefined, '快照紀錄管理'))}</h2>
+            <span class="pane-tag mono">${escapeHtml(t('portfolio.totalRecords', { count: sortedAsc.length }, `共 ${sortedAsc.length} 筆`))}</span>
           </div>
           <div class="pf-history-pager mono">
-            <label>每頁
+            <label>${escapeHtml(t('portfolio.perPage', undefined, '每頁'))}
               <select id="pfHistoryPageSize" class="pf-select mono">
                 ${[5, 10, 20, 30, 50]
-                  .map((c) => `<option value="${c}" ${pageSize === c ? 'selected' : ''}>${c} 筆</option>`)
+                  .map(
+                    (c) =>
+                      `<option value="${c}" ${pageSize === c ? 'selected' : ''}>${escapeHtml(t('portfolio.recordsUnit', { count: c }, `${c} 筆`))}</option>`
+                  )
                   .join('')}
               </select>
             </label>
-            <button type="button" class="t-btn" id="pfHistPrev" ${activePage === 0 ? 'disabled' : ''}>上一頁</button>
-            <span>第 ${activePage + 1} / ${pages} 頁</span>
-            <button type="button" class="t-btn" id="pfHistNext" ${activePage >= pages - 1 ? 'disabled' : ''}>下一頁</button>
+            <button type="button" class="t-btn" id="pfHistPrev" ${activePage === 0 ? 'disabled' : ''}>${escapeHtml(t('portfolio.prevPage', undefined, '上一頁'))}</button>
+            <span>${escapeHtml(t('portfolio.pageIndicator', { page: activePage + 1, pages }, `第 ${activePage + 1} / ${pages} 頁`))}</span>
+            <button type="button" class="t-btn" id="pfHistNext" ${activePage >= pages - 1 ? 'disabled' : ''}>${escapeHtml(t('portfolio.nextPage', undefined, '下一頁'))}</button>
           </div>
         </div>
         <div class="pf-table-wrap">
           ${
             visibleRows.length === 0
-              ? '<div class="pf-empty mono">尚無快照紀錄</div>'
+              ? `<div class="pf-empty mono">${escapeHtml(t('portfolio.noSnapRecords', undefined, '尚無快照紀錄'))}</div>`
               : `
             <table class="term-table mono pf-table">
               <thead>
                 <tr>
-                  <th>日期</th>
-                  <th class="num">總資產 (TWD)</th>
-                  <th>資產分佈</th>
-                  <th>備註</th>
-                  <th>操作</th>
+                  <th>${escapeHtml(t('portfolio.colDate', undefined, '日期'))}</th>
+                  <th class="num">${escapeHtml(t('portfolio.totalAssetsTwd', undefined, '總資產 (TWD)'))}</th>
+                  <th>${escapeHtml(t('portfolio.colDist', undefined, '資產分佈'))}</th>
+                  <th>${escapeHtml(t('portfolio.colNote', undefined, '備註'))}</th>
+                  <th>${escapeHtml(t('portfolio.colActions', undefined, '操作'))}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1596,11 +1730,11 @@
                     <td>${escapeHtml(row.note || '—')}</td>
                     <td>
                       <div class="pf-row-actions">
-                        <button type="button" class="t-btn" data-pf-jump="${escapeHtml(row.date)}">定位時光機</button>
-                        <button type="button" class="t-btn" data-pf-pin="${escapeHtml(row.date)}">設為基準 A</button>
+                        <button type="button" class="t-btn" data-pf-jump="${escapeHtml(row.date)}">${escapeHtml(t('portfolio.locateTm', undefined, '定位時光機'))}</button>
+                        <button type="button" class="t-btn" data-pf-pin="${escapeHtml(row.date)}">${escapeHtml(t('portfolio.setBaseA', undefined, '設為基準 A'))}</button>
                         <button type="button" class="t-btn pf-del-btn" data-pf-del-snap="${escapeHtml(row.date)}" ${
                           state.mode === 'demo' ? 'disabled' : ''
-                        }>刪除</button>
+                        }>${escapeHtml(t('common.delete', undefined, '刪除'))}</button>
                       </div>
                     </td>
                   </tr>
@@ -1655,41 +1789,58 @@
         : undefined;
 
     const isDemo = state.mode === 'demo';
+    const statusText = activeStatusMessage();
+    const incompleteLbl = t('portfolio.incomplete', undefined, '不完整');
+    const actualStockStr = actualStockPct !== undefined ? actualStockPct.toFixed(1) + '%' : '—';
+    const actualCashStr = actualCashPct !== undefined ? actualCashPct.toFixed(1) + '%' : '—';
+    const idleFormHint = `${t('portfolio.scanningAuto', undefined, '台股上市櫃 / 美股')} · ${t('portfolio.marketJpOpt', undefined, 'JP (日股)')}`;
 
     container.innerHTML = `
       <div class="pf-shell">
         <header class="pf-header">
           <div class="pf-title-group">
-            <h1 class="pf-title">獨立記帳 · 投資組合資產儀表板</h1>
+            <h1 class="pf-title">${escapeHtml(t('portfolio.dashboardTitle', undefined, '獨立記帳 · 投資組合資產儀表板'))}</h1>
             <span class="pf-mode-pill mono ${isDemo ? 'demo' : 'local'}">
-              ${isDemo ? '示範模式（不寫入真實帳本）' : '獨立帳本 (portfolio_ledger.json)'}
+              ${escapeHtml(
+                isDemo
+                  ? t('portfolio.demoBadge', undefined, '示範模式（不寫入真實帳本）')
+                  : t('portfolio.ledgerBadge', undefined, '獨立帳本 (portfolio_ledger.json)')
+              )}
             </span>
             ${
-              state.statusMsg
-                ? `<span class="pf-status-msg mono ${state.statusKind}">${escapeHtml(state.statusMsg)}</span>`
+              statusText
+                ? `<span class="pf-status-msg mono ${state.statusKind}">${escapeHtml(statusText)}</span>`
                 : ''
             }
           </div>
           <div class="pf-actions">
             <button type="button" class="t-btn" id="pfBtnRefresh" ${isDemo || state.refreshing ? 'disabled' : ''}>
-              ${state.refreshing ? '更新中…' : '更新市場行情'}
+              ${escapeHtml(
+                state.refreshing
+                  ? t('portfolio.refreshing', undefined, '更新中…')
+                  : t('portfolio.refreshQuotes', undefined, '更新市場行情')
+              )}
             </button>
             <button type="button" class="t-btn ${isDemo ? 'active' : ''}" id="pfBtnToggleDemo">
-              ${isDemo ? '切回真實帳本' : '切換示範模式'}
+              ${escapeHtml(
+                isDemo
+                  ? t('portfolio.switchToReal', undefined, '切回真實帳本')
+                  : t('portfolio.switchToDemo', undefined, '切換示範模式')
+              )}
             </button>
-            <button type="button" class="t-btn" id="pfBtnExport">匯出 JSON</button>
-            <button type="button" class="t-btn" id="pfBtnImport" ${isDemo ? 'disabled' : ''}>匯入 JSON</button>
+            <button type="button" class="t-btn" id="pfBtnExport">${escapeHtml(t('portfolio.exportJson', undefined, '匯出 JSON'))}</button>
+            <button type="button" class="t-btn" id="pfBtnImport" ${isDemo ? 'disabled' : ''}>${escapeHtml(t('portfolio.importJson', undefined, '匯入 JSON'))}</button>
             <input type="file" id="pfImportFileInput" accept="application/json,.json" hidden />
-            <button type="button" class="t-btn primary" id="pfBtnReturn">返回看盤</button>
+            <button type="button" class="t-btn primary" id="pfBtnReturn">${escapeHtml(t('portfolio.returnToChart', undefined, '返回看盤'))}</button>
           </div>
         </header>
 
-        <nav class="pf-tabs mono" aria-label="記帳視圖切換">
+        <nav class="pf-tabs mono" aria-label="${escapeHtml(t('portfolio.tabsAria', undefined, '記帳視圖切換'))}">
           <button type="button" class="pf-tab-btn ${state.activeTab === 'overview' ? 'active' : ''}" data-pf-tab="overview">
-            總覽 Overview
+            ${escapeHtml(t('portfolio.overviewTab', undefined, '總覽 Overview'))}
           </button>
           <button type="button" class="pf-tab-btn ${state.activeTab === 'snapshots' ? 'active' : ''}" data-pf-tab="snapshots">
-            快照與年度 Snapshots · 時光機
+            ${escapeHtml(t('portfolio.snapshotsTab', undefined, '快照與年度 Snapshots · 時光機'))}
           </button>
         </nav>
 
@@ -1699,14 +1850,14 @@
           <div class="pf-banner mono ${!evaluation.complete ? 'warn' : 'info'}" role="alert">
             ${
               !evaluation.complete
-                ? `<div><strong>估值不完整（已隱藏總資產與目標差額，不會以 0 或成本替代）：</strong>${evaluation.missing
+                ? `<div><strong>${escapeHtml(t('portfolio.incompleteBannerTitle', undefined, '估值不完整（已隱藏總資產與目標差額，不會以 0 或成本替代）：'))}</strong>${evaluation.missing
                     .map((m) => escapeHtml(m.message))
                     .join('、')}</div>`
                 : ''
             }
             ${
               fetchErrors.length
-                ? `<div><strong>行情提醒：</strong>${fetchErrors
+                ? `<div><strong>${escapeHtml(t('portfolio.quoteNoticeTitle', undefined, '行情提醒：'))}</strong>${fetchErrors
                     .map((e) => escapeHtml(e.message || e.symbol || ''))
                     .join('；')}</div>`
                 : ''
@@ -1723,37 +1874,41 @@
         <!-- KPI SUMMARY -->
         <section class="pf-kpi-grid">
           <div class="pf-kpi-card">
-            <div class="pf-kpi-lbl">總資產 (TWD)</div>
-            <div class="pf-kpi-val mono">${evaluation.complete ? `NT$ ${fmtInt(evaluation.totalAssetsTwd)}` : '不完整'}</div>
-            <div class="pf-kpi-sub mono">計價基準：TWD</div>
+            <div class="pf-kpi-lbl">${escapeHtml(t('portfolio.totalAssetsTwd', undefined, '總資產 (TWD)'))}</div>
+            <div class="pf-kpi-val mono">${escapeHtml(evaluation.complete ? `NT$ ${fmtInt(evaluation.totalAssetsTwd)}` : incompleteLbl)}</div>
+            <div class="pf-kpi-sub mono">${escapeHtml(t('portfolio.twdBasis', undefined, '計價基準：TWD'))}</div>
           </div>
           <div class="pf-kpi-card">
-            <div class="pf-kpi-lbl">股票市值 (TWD)</div>
-            <div class="pf-kpi-val mono">${evaluation.complete ? `NT$ ${fmtInt(evaluation.totalStockTwd)}` : '不完整'}</div>
-            <div class="pf-kpi-sub mono">佔比 ${actualStockPct !== undefined ? actualStockPct.toFixed(1) + '%' : '—'} / 目標 ${totalStockTarget.toFixed(1)}%</div>
+            <div class="pf-kpi-lbl">${escapeHtml(t('portfolio.stockValueTwd', undefined, '股票市值 (TWD)'))}</div>
+            <div class="pf-kpi-val mono">${escapeHtml(evaluation.complete ? `NT$ ${fmtInt(evaluation.totalStockTwd)}` : incompleteLbl)}</div>
+            <div class="pf-kpi-sub mono">${escapeHtml(
+              t('portfolio.ratioTargetSub', { actual: actualStockStr, target: totalStockTarget.toFixed(1) }, `佔比 ${actualStockStr} / 目標 ${totalStockTarget.toFixed(1)}%`)
+            )}</div>
           </div>
           <div class="pf-kpi-card">
-            <div class="pf-kpi-lbl">現金總額 (TWD)</div>
-            <div class="pf-kpi-val mono">${evaluation.complete ? `NT$ ${fmtInt(evaluation.totalCashTwd)}` : '不完整'}</div>
-            <div class="pf-kpi-sub mono">佔比 ${actualCashPct !== undefined ? actualCashPct.toFixed(1) + '%' : '—'} / 目標 ${cashTarget.toFixed(1)}%</div>
+            <div class="pf-kpi-lbl">${escapeHtml(t('portfolio.cashTotalTwd', undefined, '現金總額 (TWD)'))}</div>
+            <div class="pf-kpi-val mono">${escapeHtml(evaluation.complete ? `NT$ ${fmtInt(evaluation.totalCashTwd)}` : incompleteLbl)}</div>
+            <div class="pf-kpi-sub mono">${escapeHtml(
+              t('portfolio.ratioTargetSub', { actual: actualCashStr, target: cashTarget.toFixed(1) }, `佔比 ${actualCashStr} / 目標 ${cashTarget.toFixed(1)}%`)
+            )}</div>
           </div>
           <div class="pf-kpi-card">
-            <div class="pf-kpi-lbl">總投入成本 (TWD)</div>
-            <div class="pf-kpi-val mono">${
-              evaluation.totalCostBasisTwd !== undefined ? `NT$ ${fmtInt(evaluation.totalCostBasisTwd)}` : '不完整'
-            }</div>
-            <div class="pf-kpi-sub mono">依目前匯率換算</div>
+            <div class="pf-kpi-lbl">${escapeHtml(t('portfolio.costBasisTwd', undefined, '總投入成本 (TWD)'))}</div>
+            <div class="pf-kpi-val mono">${escapeHtml(
+              evaluation.totalCostBasisTwd !== undefined ? `NT$ ${fmtInt(evaluation.totalCostBasisTwd)}` : incompleteLbl
+            )}</div>
+            <div class="pf-kpi-sub mono">${escapeHtml(t('portfolio.fxConvertedSub', undefined, '依目前匯率換算'))}</div>
           </div>
           <div class="pf-kpi-card">
-            <div class="pf-kpi-lbl">未實現價格損益</div>
+            <div class="pf-kpi-lbl">${escapeHtml(t('portfolio.unrealizedPricePl', undefined, '未實現價格損益'))}</div>
             <div class="pf-kpi-val mono ${evaluation.complete ? signClass(evaluation.totalUnrealizedPlTwd) : ''}">
-              ${
+              ${escapeHtml(
                 evaluation.complete
                   ? `${fmtSignedTwd(evaluation.totalUnrealizedPlTwd)} (${fmtSignedPct(totalPlPct)})`
-                  : '不完整'
-              }
+                  : incompleteLbl
+              )}
             </div>
-            <div class="pf-kpi-sub mono">價格損益（現時匯率換算，不含歷史匯兌）</div>
+            <div class="pf-kpi-sub mono">${escapeHtml(t('portfolio.pricePlSub', undefined, '價格損益（現時匯率換算，不含歷史匯兌）'))}</div>
           </div>
         </section>
 
@@ -1761,35 +1916,37 @@
         <section class="pane pf-panel">
           <div class="pane-head">
             <div class="head-left">
-              <h2 class="pane-title">現金餘額與匯率基準</h2>
+              <h2 class="pane-title">${escapeHtml(t('portfolio.cashSectionTitle', undefined, '現金餘額與匯率基準'))}</h2>
               <span class="pane-tag mono">
                 USD/TWD ${fxRates && fxRates.USD ? fxRates.USD.toFixed(3) : '—'} · JPY/TWD ${
                   fxRates && fxRates.JPY ? fxRates.JPY.toFixed(4) : '—'
                 }
-                ${fxSource ? `(${escapeHtml(fxSource)} ${escapeHtml(fxAsOf || '')})` : ''}
+                ${fxSource ? `(${escapeHtml(translateSource(fxSource))} ${escapeHtml(fxAsOf || '')})` : ''}
               </span>
             </div>
-            <span class="pane-ts mono">未配置目標比例：${unallocatedTarget.toFixed(1)}%</span>
+            <span class="pane-ts mono">${escapeHtml(
+              t('portfolio.unallocatedPct', { pct: unallocatedTarget.toFixed(1) }, `未配置目標比例：${unallocatedTarget.toFixed(1)}%`)
+            )}</span>
           </div>
           <form class="pf-cash-form" id="pfCashForm">
             <label class="pf-field">
-              <span>TWD 現金</span>
+              <span>${escapeHtml(t('portfolio.twdCash', undefined, 'TWD 現金'))}</span>
               <input type="number" id="pfCashTwd" class="pf-input mono" min="0" step="any" value="${portfolio.cash.TWD}" ${isDemo ? 'disabled' : ''} />
             </label>
             <label class="pf-field">
-              <span>USD 現金</span>
+              <span>${escapeHtml(t('portfolio.usdCash', undefined, 'USD 現金'))}</span>
               <input type="number" id="pfCashUsd" class="pf-input mono" min="0" step="any" value="${portfolio.cash.USD}" ${isDemo ? 'disabled' : ''} />
             </label>
             <label class="pf-field">
-              <span>JPY 現金</span>
+              <span>${escapeHtml(t('portfolio.jpyCash', undefined, 'JPY 現金'))}</span>
               <input type="number" id="pfCashJpy" class="pf-input mono" min="0" step="any" value="${portfolio.cash.JPY}" ${isDemo ? 'disabled' : ''} />
             </label>
             <label class="pf-field">
-              <span>現金目標比例 (%)</span>
+              <span>${escapeHtml(t('portfolio.cashTargetPct', undefined, '現金目標比例 (%)'))}</span>
               <input type="number" id="pfCashTargetPct" class="pf-input mono" min="0" max="100" step="0.1" value="${cashTarget}" ${isDemo ? 'disabled' : ''} />
             </label>
             <div class="pf-cash-submit">
-              <button type="submit" class="t-btn primary" ${isDemo ? 'disabled' : ''}>儲存現金設定</button>
+              <button type="submit" class="t-btn primary" ${isDemo ? 'disabled' : ''}>${escapeHtml(t('portfolio.saveCash', undefined, '儲存現金設定'))}</button>
             </div>
           </form>
         </section>
@@ -1798,75 +1955,83 @@
         <section class="pane pf-panel">
           <div class="pane-head">
             <div class="head-left">
-              <h2 class="pane-title">持股明細與再平衡試算</h2>
-              <span class="pane-tag mono">${(portfolio.holdings || []).length} 檔標的</span>
+              <h2 class="pane-title">${escapeHtml(t('portfolio.holdingsSectionTitle', undefined, '持股明細與再平衡試算'))}</h2>
+              <span class="pane-tag mono">${escapeHtml(t('portfolio.holdingCount', { count: (portfolio.holdings || []).length }, `${(portfolio.holdings || []).length} 檔標的`))}</span>
             </div>
-            <span class="pane-ts mono" id="pfFormHint">${editingHolding ? `編輯中：${escapeHtml(editingHolding.market)}:${escapeHtml(editingHolding.symbol)}` : '自動掃描台股上市櫃 / 美股（日股請選 JP）'}</span>
+            <span class="pane-ts mono" id="pfFormHint">${escapeHtml(
+              editingHolding
+                ? t('portfolio.editingHint', { market: editingHolding.market, symbol: editingHolding.symbol }, `編輯中：${editingHolding.market}:${editingHolding.symbol}`)
+                : idleFormHint
+            )}</span>
           </div>
 
           <form class="pf-holding-form" id="pfHoldingForm">
             <label class="pf-field">
-              <span>市場</span>
+              <span>${escapeHtml(t('portfolio.market', undefined, '市場'))}</span>
               <select id="pfHoldMarket" class="pf-select mono" ${isDemo || editingHolding ? 'disabled' : ''}>
                 ${
                   editingHolding
                     ? eng.MARKETS.map(
                         (m) => `<option value="${m}" ${editingHolding.market === m ? 'selected' : ''}>${m}</option>`
                       ).join('')
-                    : `<option value="AUTO" selected>自動 (台/美)</option>
-                       <option value="TW">TW (上市)</option>
-                       <option value="TWO">TWO (上櫃)</option>
-                       <option value="US">US (美股)</option>
-                       <option value="JP">JP (日股)</option>`
+                    : `<option value="AUTO" selected>${escapeHtml(t('portfolio.marketAuto', undefined, '自動 (台/美)'))}</option>
+                       <option value="TW">${escapeHtml(t('portfolio.marketTwOpt', undefined, 'TW (上市)'))}</option>
+                       <option value="TWO">${escapeHtml(t('portfolio.marketTwoOpt', undefined, 'TWO (上櫃)'))}</option>
+                       <option value="US">${escapeHtml(t('portfolio.marketUsOpt', undefined, 'US (美股)'))}</option>
+                       <option value="JP">${escapeHtml(t('portfolio.marketJpOpt', undefined, 'JP (日股)'))}</option>`
                 }
               </select>
             </label>
             <label class="pf-field pf-sym-field">
-              <span>代碼</span>
+              <span>${escapeHtml(t('portfolio.codeLabel', undefined, '代碼'))}</span>
               <div class="pf-sym-search-wrap" id="pfSymSearchWrap">
-                <input type="text" id="pfHoldSymbol" class="pf-input mono" autocomplete="off" placeholder="輸入代碼或搜尋" value="${
+                <input type="text" id="pfHoldSymbol" class="pf-input mono" autocomplete="off" placeholder="${escapeHtml(t('portfolio.symbolInputPlaceholder', undefined, '輸入代碼或搜尋'))}" value="${
                   editingHolding ? escapeHtml(editingHolding.symbol) : ''
                 }" ${isDemo || editingHolding ? 'disabled' : ''} required />
                 <div class="symbol-dropdown pf-sym-dropdown" id="pfSymDropdown" hidden></div>
               </div>
             </label>
             <label class="pf-field">
-              <span>名稱 (選填)</span>
-              <input type="text" id="pfHoldName" class="pf-input" placeholder="選填，留空可不填" value="${
+              <span>${escapeHtml(t('portfolio.nameOptional', undefined, '名稱 (選填)'))}</span>
+              <input type="text" id="pfHoldName" class="pf-input" placeholder="${escapeHtml(t('portfolio.nameOptionalPlaceholder', undefined, '選填，留空可不填'))}" value="${
                 editingHolding ? escapeHtml(editingHolding.name || '') : ''
               }" ${isDemo ? 'disabled' : ''} />
             </label>
             <label class="pf-field">
-              <span>平均成本</span>
+              <span>${escapeHtml(t('portfolio.avgCost', undefined, '平均成本'))}</span>
               <input type="number" id="pfHoldCost" class="pf-input mono" min="0" step="any" value="${
                 editingHolding ? editingHolding.averageCost : ''
               }" placeholder="0" ${isDemo ? 'disabled' : ''} required />
             </label>
             <label class="pf-field">
-              <span>持有股數</span>
+              <span>${escapeHtml(t('portfolio.heldShares', undefined, '持有股數'))}</span>
               <input type="number" id="pfHoldQty" class="pf-input mono" min="0" step="any" value="${
                 editingHolding ? editingHolding.quantity : ''
               }" placeholder="0" ${isDemo ? 'disabled' : ''} required />
             </label>
             <label class="pf-field">
-              <span>目標比例 (%)</span>
+              <span>${escapeHtml(t('portfolio.targetPct', undefined, '目標比例 (%)'))}</span>
               <input type="number" id="pfHoldTargetPct" class="pf-input mono" min="0" max="100" step="0.1" value="${
                 editingHolding ? editingHolding.targetWeightPct : ''
               }" placeholder="0" ${isDemo ? 'disabled' : ''} required />
             </label>
             <label class="pf-field">
-              <span>長期目標價 (選填)</span>
+              <span>${escapeHtml(t('portfolio.longTargetOptional', undefined, '長期目標價 (選填)'))}</span>
               <input type="number" id="pfHoldTargetPrice" class="pf-input mono" min="0" step="any" value="${
                 editingHolding && editingHolding.longTermTargetPrice ? editingHolding.longTermTargetPrice : ''
               }" placeholder="—" ${isDemo ? 'disabled' : ''} />
             </label>
             <div class="pf-holding-btns">
               <button type="submit" class="t-btn primary" ${isDemo ? 'disabled' : ''}>
-                ${editingHolding ? '更新持股' : '新增持股'}
+                ${escapeHtml(
+                  editingHolding
+                    ? t('portfolio.updateHolding', undefined, '更新持股')
+                    : t('portfolio.addHoldingBtn', undefined, '新增持股')
+                )}
               </button>
               ${
                 editingHolding
-                  ? `<button type="button" class="t-btn" id="pfBtnCancelEdit">取消</button>`
+                  ? `<button type="button" class="t-btn" id="pfBtnCancelEdit">${escapeHtml(t('portfolio.cancel', undefined, '取消'))}</button>`
                   : ''
               }
             </div>
@@ -1876,21 +2041,21 @@
             <table class="term-table mono pf-table">
               <thead>
                 <tr>
-                  <th>標的</th>
-                  <th class="num">股數 / 均價</th>
-                  <th class="num">現價 / 來源</th>
-                  <th class="num">市值 (TWD)</th>
-                  <th class="num">現佔比 / 目標</th>
-                  <th class="num">目標差額 / 再平衡</th>
-                  <th class="num">價格損益</th>
-                  <th class="num">長期目標價</th>
-                  <th>操作</th>
+                  <th>${escapeHtml(t('portfolio.symbol', undefined, '標的'))}</th>
+                  <th class="num">${escapeHtml(t('portfolio.colSharesCost', undefined, '股數 / 均價'))}</th>
+                  <th class="num">${escapeHtml(t('portfolio.colPriceSource', undefined, '現價 / 來源'))}</th>
+                  <th class="num">${escapeHtml(t('portfolio.colMarketValue', undefined, '市值 (TWD)'))}</th>
+                  <th class="num">${escapeHtml(t('portfolio.colWeightTarget', undefined, '現佔比 / 目標'))}</th>
+                  <th class="num">${escapeHtml(t('portfolio.colGapRebalance', undefined, '目標差額 / 再平衡'))}</th>
+                  <th class="num">${escapeHtml(t('portfolio.colPricePl', undefined, '價格損益'))}</th>
+                  <th class="num">${escapeHtml(t('portfolio.colLongTarget', undefined, '長期目標價'))}</th>
+                  <th>${escapeHtml(t('portfolio.colActions', undefined, '操作'))}</th>
                 </tr>
               </thead>
               <tbody>
                 ${
                   evaluation.holdings.length === 0
-                    ? '<tr><td colspan="9" class="pf-empty-cell">尚無持股，請於上方表單新增或切換示範模式查看範例</td></tr>'
+                    ? `<tr><td colspan="9" class="pf-empty-cell">${escapeHtml(t('portfolio.emptyTable', undefined, '尚無持股，請於上方表單新增或切換示範模式查看範例'))}</td></tr>`
                     : evaluation.holdings
                         .map((row) => {
                           const h = row.instrument;
@@ -1906,11 +2071,11 @@
                           let tradeHtml = '—';
                           if (trade) {
                             if (trade.side === 'none' || trade.shares === 0) {
-                              tradeHtml = '<span class="neu">持平</span>';
+                              tradeHtml = `<span class="neu">${escapeHtml(t('portfolio.flat', undefined, '持平'))}</span>`;
                             } else if (trade.side === 'buy') {
-                              tradeHtml = `<span class="up">買進 ${fmtInt(trade.shares)} 股</span>`;
+                              tradeHtml = `<span class="up">${escapeHtml(t('portfolio.buyShares', { shares: fmtInt(trade.shares) }, `買進 ${fmtInt(trade.shares)} 股`))}</span>`;
                             } else {
-                              tradeHtml = `<span class="down">賣出 ${fmtInt(trade.shares)} 股</span>`;
+                              tradeHtml = `<span class="down">${escapeHtml(t('portfolio.sellShares', { shares: fmtInt(trade.shares) }, `賣出 ${fmtInt(trade.shares)} 股`))}</span>`;
                             }
                           }
 
@@ -1919,19 +2084,19 @@
                               <td>
                                 <div class="pf-sym-cell">
                                   <span class="pf-mkt-badge">${escapeHtml(h.market)}</span>
-                                  <button type="button" class="pf-sym-link mono" data-open-sym="${escapeHtml(yahooSym)}" title="在主終端開啟 ${escapeHtml(yahooSym)}">${escapeHtml(h.symbol)}</button>
+                                  <button type="button" class="pf-sym-link mono" data-open-sym="${escapeHtml(yahooSym)}" title="${escapeHtml(t('portfolio.openInTerminalTitle', { symbol: yahooSym }, `在主終端開啟 ${yahooSym}`))}">${escapeHtml(h.symbol)}</button>
                                 </div>
                                 ${h.name ? `<div class="pf-sym-name">${escapeHtml(h.name)}</div>` : ''}
                               </td>
                               <td class="num">
-                                <div>${fmtNum(h.quantity, 4)} 股</div>
+                                <div>${escapeHtml(t('portfolio.sharesUnit', { qty: fmtNum(h.quantity, 4) }, `${fmtNum(h.quantity, 4)} 股`))}</div>
                                 <div class="pf-sub">${escapeHtml(row.currency)} ${fmtPrice(h.averageCost, row.currency)}</div>
                               </td>
                               <td class="num">
-                                <div>${q ? `${escapeHtml(row.currency)} ${fmtPrice(q.price, row.currency)}` : '<span class="pf-missing">缺價</span>'}</div>
+                                <div>${q ? `${escapeHtml(row.currency)} ${fmtPrice(q.price, row.currency)}` : `<span class="pf-missing">${escapeHtml(t('portfolio.missingPrice', undefined, '缺價'))}</span>`}</div>
                                 ${
                                   q
-                                    ? `<div class="pf-sub ${stale ? 'stale' : ''}">${escapeHtml(q.source)} · ${escapeHtml(q.asOf)}${stale ? ' (過期)' : ''}</div>`
+                                    ? `<div class="pf-sub ${stale ? 'stale' : ''}">${escapeHtml(translateSource(q.source))} · ${escapeHtml(q.asOf)}${stale ? ` ${escapeHtml(t('portfolio.staleTag', undefined, '(過期)'))}` : ''}</div>`
                                     : ''
                                 }
                               </td>
@@ -1940,7 +2105,7 @@
                               </td>
                               <td class="num">
                                 <div>${row.currentWeightPct !== undefined ? row.currentWeightPct.toFixed(1) + '%' : '—'}</div>
-                                <div class="pf-sub">目標 ${h.targetWeightPct.toFixed(1)}%</div>
+                                <div class="pf-sub">${escapeHtml(t('portfolio.targetPrefix', { pct: h.targetWeightPct.toFixed(1) }, `目標 ${h.targetWeightPct.toFixed(1)}%`))}</div>
                               </td>
                               <td class="num">
                                 <div>${row.differenceTwd !== undefined ? fmtSignedTwd(row.differenceTwd) : '—'}</div>
@@ -1954,15 +2119,24 @@
                                 ${
                                   h.longTermTargetPrice
                                     ? `<div>${escapeHtml(row.currency)} ${fmtPrice(h.longTermTargetPrice, row.currency)}</div>
-                                       <div class="pf-sub">距現價 ${gapCur !== null ? fmtSignedPct(gapCur) : '—'} / 成本 ${gapCost !== null ? fmtSignedPct(gapCost) : '—'}</div>`
+                                       <div class="pf-sub">${escapeHtml(
+                                         t(
+                                           'portfolio.gapCurCost',
+                                           {
+                                             cur: gapCur !== null ? fmtSignedPct(gapCur) : '—',
+                                             cost: gapCost !== null ? fmtSignedPct(gapCost) : '—',
+                                           },
+                                           `距現價 ${gapCur !== null ? fmtSignedPct(gapCur) : '—'} / 成本 ${gapCost !== null ? fmtSignedPct(gapCost) : '—'}`
+                                         )
+                                       )}</div>`
                                     : '—'
                                 }
                               </td>
                               <td>
                                 <div class="pf-row-actions">
-                                  <button type="button" class="t-btn" data-edit-key="${escapeHtml(key)}" ${isDemo ? 'disabled' : ''}>編輯</button>
-                                  <button type="button" class="t-btn" data-manual-key="${escapeHtml(key)}" ${isDemo ? 'disabled' : ''}>手動價</button>
-                                  <button type="button" class="t-btn pf-del-btn" data-del-key="${escapeHtml(key)}" ${isDemo ? 'disabled' : ''}>刪除</button>
+                                  <button type="button" class="t-btn" data-edit-key="${escapeHtml(key)}" ${isDemo ? 'disabled' : ''}>${escapeHtml(t('common.edit', undefined, '編輯'))}</button>
+                                  <button type="button" class="t-btn" data-manual-key="${escapeHtml(key)}" ${isDemo ? 'disabled' : ''}>${escapeHtml(t('portfolio.manualPriceBtn', undefined, '手動價'))}</button>
+                                  <button type="button" class="t-btn pf-del-btn" data-del-key="${escapeHtml(key)}" ${isDemo ? 'disabled' : ''}>${escapeHtml(t('common.delete', undefined, '刪除'))}</button>
                                 </div>
                               </td>
                             </tr>
@@ -1982,21 +2156,25 @@
         ${
           manualHolding
             ? `
-          <div class="shutdown-modal-backdrop" id="pfManualModal" role="dialog" aria-modal="true" aria-label="設定手動市價">
+          <div class="shutdown-modal-backdrop" id="pfManualModal" role="dialog" aria-modal="true" aria-label="${escapeHtml(t('portfolio.manualModalAria', undefined, '設定手動市價'))}">
             <div class="shutdown-modal">
               <header class="shutdown-modal-head">
-                <span class="shutdown-modal-title">手動市價覆寫 · ${escapeHtml(manualHolding.market)}:${escapeHtml(manualHolding.symbol)}</span>
+                <span class="shutdown-modal-title">${escapeHtml(
+                  t('portfolio.manualModalTitle', { market: manualHolding.market, symbol: manualHolding.symbol }, `手動市價覆寫 · ${manualHolding.market}:${manualHolding.symbol}`)
+                )}</span>
                 <button type="button" class="shutdown-modal-close" id="pfManualClose">&times;</button>
               </header>
               <form id="pfManualForm" class="shutdown-modal-body">
                 <label class="pf-field">
-                  <span>價格 (${escapeHtml(eng.MARKET_CURRENCY_MAP[manualHolding.market])})</span>
+                  <span>${escapeHtml(
+                    t('portfolio.priceCurrency', { currency: eng.MARKET_CURRENCY_MAP[manualHolding.market] }, `價格 (${eng.MARKET_CURRENCY_MAP[manualHolding.market]})`)
+                  )}</span>
                   <input type="number" id="pfManualPrice" class="pf-input mono" min="0" step="any" value="${
                     manualHolding.manualPriceOverride ? manualHolding.manualPriceOverride.price : ''
                   }" required />
                 </label>
                 <label class="pf-field" style="margin-top:8px;">
-                  <span>報價日期 (YYYY-MM-DD)</span>
+                  <span>${escapeHtml(t('portfolio.quoteDateFmt', undefined, '報價日期 (YYYY-MM-DD)'))}</span>
                   <input type="date" id="pfManualDate" class="pf-input mono" value="${
                     manualHolding.manualPriceOverride ? manualHolding.manualPriceOverride.asOf : today
                   }" required />
@@ -2004,11 +2182,11 @@
                 <footer class="shutdown-modal-foot" style="margin-top:14px;padding:0;border:none;background:transparent;">
                   ${
                     manualHolding.manualPriceOverride
-                      ? '<button type="button" class="sb-btn danger" id="pfManualClear">清除覆寫</button>'
+                      ? `<button type="button" class="sb-btn danger" id="pfManualClear">${escapeHtml(t('portfolio.clearOverride', undefined, '清除覆寫'))}</button>`
                       : ''
                   }
-                  <button type="button" class="sb-btn" id="pfManualCancel">取消</button>
-                  <button type="submit" class="sb-btn primary">套用手動價</button>
+                  <button type="button" class="sb-btn" id="pfManualCancel">${escapeHtml(t('portfolio.cancel', undefined, '取消'))}</button>
+                  <button type="submit" class="sb-btn primary">${escapeHtml(t('portfolio.applyManualPrice', undefined, '套用手動價'))}</button>
                 </footer>
               </form>
             </div>
@@ -2038,7 +2216,11 @@
       state.editingKey = null;
       state.manualModalKey = null;
       state.historyPage = 0;
-      setStatus(state.mode === 'demo' ? '已切換至示範模式（不影響真實帳本）' : '已切回獨立真實帳本', '');
+      if (state.mode === 'demo') {
+        setStatusKey('portfolio.switchedToDemo', null, '已切換至示範模式（不影響真實帳本）', '');
+      } else {
+        setStatusKey('portfolio.switchedToReal', null, '已切回獨立真實帳本', '');
+      }
       render();
     });
 
@@ -2060,7 +2242,7 @@
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      setStatus('已匯出 JSON 備份', 'ok');
+      setStatusKey('portfolio.exportedJson', null, '已匯出 JSON 備份', 'ok');
       render();
     });
 
@@ -2077,15 +2259,15 @@
         const candidate = parsed.portfolio ? parsed : { portfolio: parsed };
         const errs = eng.validatePortfolioDocument(candidate.portfolio);
         if (errs.length) {
-          setStatus(`匯入失敗：${errs[0]}`, 'err');
+          setStatusKey('portfolio.importFailed', { msg: errs[0] }, `匯入失敗：${errs[0]}`, 'err');
           render();
           return;
         }
         state.ledger = normalizeLedger(candidate);
         await persistLedger();
-        setStatus('已匯入 JSON 並儲存帳本', 'ok');
+        setStatusKey('portfolio.importedJson', null, '已匯入 JSON 並儲存帳本', 'ok');
       } catch (err) {
-        setStatus(`匯入 JSON 格式錯誤：${err.message}`, 'err');
+        setStatusKey('portfolio.importInvalidJson', { msg: err.message }, `匯入 JSON 格式錯誤：${err.message}`, 'err');
       } finally {
         ev.target.value = '';
         render();
@@ -2131,7 +2313,12 @@
             symbol = resolved.symbol;
             if (!name) name = resolved.name;
           } else if (market === 'AUTO') {
-            setStatus(`找不到 ${rawSymbol}（已掃描台股上市櫃與美股，若為日股請選 JP）`, 'err');
+            setStatusKey(
+              'portfolio.symbolNotFound',
+              { symbol: rawSymbol },
+              `找不到 ${rawSymbol}（已掃描台股上市櫃與美股，若為日股請選 JP）`,
+              'err'
+            );
             render();
             return;
           }
@@ -2240,7 +2427,7 @@
             html += `
               <button type="button" class="symbol-opt" data-pf-mkt="TW" data-pf-sym="${escapeHtml(q)}" data-pf-name="">
                 <span class="pf-opt-left"><span class="pf-opt-mkt">TW</span><span>${escapeHtml(q)}</span></span>
-                <span class="so-name">台股上市</span>
+                <span class="so-name">${escapeHtml(t('watchlist.searchTse', undefined, '台股上市'))}</span>
               </button>
             `;
           }
@@ -2248,7 +2435,7 @@
             html += `
               <button type="button" class="symbol-opt" data-pf-mkt="TWO" data-pf-sym="${escapeHtml(q)}" data-pf-name="">
                 <span class="pf-opt-left"><span class="pf-opt-mkt">TWO</span><span>${escapeHtml(q)}</span></span>
-                <span class="so-name">台股上櫃</span>
+                <span class="so-name">${escapeHtml(t('watchlist.searchOtc', undefined, '台股上櫃'))}</span>
               </button>
             `;
           }
@@ -2256,7 +2443,7 @@
             html += `
               <button type="button" class="symbol-opt" data-pf-mkt="JP" data-pf-sym="${escapeHtml(q)}" data-pf-name="">
                 <span class="pf-opt-left"><span class="pf-opt-mkt">JP</span><span>${escapeHtml(q)}</span></span>
-                <span class="so-name">日股 東證</span>
+                <span class="so-name">${escapeHtml(t('watchlist.searchTyo', undefined, '日股 東證'))}</span>
               </button>
             `;
           }
@@ -2387,7 +2574,7 @@
       const asOf = byId('pfManualDate').value;
       const mq = eng.createManualQuote(target.market, target.symbol, price, asOf);
       if (!mq) {
-        setStatus('手動市價必須為正數且日期格式正確', 'err');
+        setStatusKey('portfolio.manualPriceInvalid', null, '手動市價必須為正數且日期格式正確', 'err');
         render();
         return;
       }
@@ -2523,7 +2710,7 @@
         note,
       });
       if (!snap) {
-        setStatus('快照日期或金額格式錯誤', 'err');
+        setStatusKey('portfolio.snapshotInvalid', null, '快照日期或金額格式錯誤', 'err');
         render();
         return;
       }
@@ -2531,7 +2718,7 @@
         state.demo.history = eng.upsertDailySnapshot(state.demo.history, snap);
         state.scrubDate = snap.date;
         state.showAddSnapForm = false;
-        setStatus(`已於示範模式寫入快照 ${snap.date}`, 'ok');
+        setStatusKey('portfolio.demoSnapSaved', { date: snap.date }, `已於示範模式寫入快照 ${snap.date}`, 'ok');
         render();
         return;
       }
@@ -2565,6 +2752,12 @@
         const wrap = state.container ? state.container.querySelector('#pfSymSearchWrap') : null;
         const dd = state.container ? state.container.querySelector('#pfSymDropdown') : null;
         if (wrap && dd && !wrap.contains(ev.target)) dd.hidden = true;
+      });
+    }
+    if (!state.langSubscribed && global.QuantI18n && typeof global.QuantI18n.onChange === 'function') {
+      state.langSubscribed = true;
+      global.QuantI18n.onChange(() => {
+        if (state.container) render();
       });
     }
     if (state.container) {

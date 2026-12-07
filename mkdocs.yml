@@ -5,6 +5,7 @@ repo_name: ricky5932TW/market-terminal
 repo_url: https://github.com/ricky5932TW/market-terminal
 edit_uri: edit/main/docs/
 docs_dir: docs
+site_dir: .mkdocs-site
 
 theme:
   name: material
@@ -25,19 +26,35 @@ theme:
         icon: material/brightness-7
         name: 切換為深色模式
   features:
+    - navigation.instant
+    - navigation.tracking
     - navigation.tabs
     - navigation.sections
     - navigation.top
+    - navigation.footer
     - search.suggest
     - search.highlight
     - content.code.copy
+    - content.tabs.link
+
+extra_css:
+  - stylesheets/extra.css
 
 markdown_extensions:
   - admonition
+  - attr_list
+  - md_in_html
   - tables
   - toc:
       permalink: true
   - pymdownx.details
+  - pymdownx.keys
+  - pymdownx.mark
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
   - pymdownx.superfences:
       custom_fences:
         - name: mermaid
@@ -49,13 +66,29 @@ markdown_extensions:
 extra_javascript:
   - javascripts/mathjax.js
   - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+  - javascripts/translate-widget.js
+
+extra:
+  alternate:
+    - name: 繁體中文
+      link: ./
+      lang: zh-Hant
+    - name: English
+      link: en/
+      lang: en
 
 nav:
   - 首頁: index.md
+  - English (EN):
+      - Overview: en/index.md
+      - Video Walkthroughs: en/video-walkthroughs.md
   - 核心功能指南:
       - 預測引擎與開倉模型: forecast-engine.md
       - 多市場獨立記帳與再平衡: portfolio-management.md
+      - 自選股重大新聞: watchlist-news.md
       - 圖表系統與技術指標: charting-and-indicators.md
+      - 多語系與介面客製化: i18n-and-interface.md
+  - 操作影片導覽: video-walkthroughs.md
   - 資料與系統架構:
       - 資料來源與 HTTP API 規格: data-sources-and-api.md
       - 系統架構與部署指南: architecture.md

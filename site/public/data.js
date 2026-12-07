@@ -9,6 +9,14 @@
 (function (global) {
   'use strict';
 
+  function _tr(key, vars, fb) {
+    if (global.QuantI18n && typeof global.QuantI18n.t === 'function') {
+      return global.QuantI18n.t(key, vars, fb);
+    }
+    if (typeof vars === 'string' && fb === undefined) return vars;
+    return typeof fb === 'string' ? fb : String(key || '');
+  }
+
   function mulberry32(seed) {
     let a = seed >>> 0;
     return function () {
@@ -989,36 +997,46 @@
   }
 
   const QUICK_UNIVERSE = [
-    { symbol: '2330.TW', name: '台積電', market: 'TWSE', updatedAt: '11-27 13:30', currency: 'TWD', decimals: 0, tick: 5, targetSpot: 1065, annualVol: 0.285, annualDrift: 0.16, avgVol: 34200, seed: 2330, ttmEps: 45.2, fwdEps: 54.5 },
-    { symbol: 'TXF', name: '台指期', market: 'TAIFEX', updatedAt: '11-28 05:00', currency: 'PTS', decimals: 0, tick: 1, targetSpot: 23480, annualVol: 0.205, annualDrift: 0.11, avgVol: 88400, seed: 8801, ttmEps: null, fwdEps: null },
+    { symbol: '2330.TW', name: '台積電', nameKey: 'assets.tsmc', market: 'TWSE', updatedAt: '11-27 13:30', currency: 'TWD', decimals: 0, tick: 5, targetSpot: 1065, annualVol: 0.285, annualDrift: 0.16, avgVol: 34200, seed: 2330, ttmEps: 45.2, fwdEps: 54.5 },
+    { symbol: 'TXF', name: '台指期', nameKey: 'assets.txf', market: 'TAIFEX', updatedAt: '11-28 05:00', currency: 'PTS', decimals: 0, tick: 1, targetSpot: 23480, annualVol: 0.205, annualDrift: 0.11, avgVol: 88400, seed: 8801, ttmEps: null, fwdEps: null },
     { symbol: 'NVDA', name: 'NVIDIA', market: 'NASDAQ', updatedAt: '11-28 05:00', currency: 'USD', decimals: 2, tick: 0.01, targetSpot: 142.85, annualVol: 0.445, annualDrift: 0.24, avgVol: 215000000, seed: 4090, ttmEps: 2.95, fwdEps: 4.15 },
-    { symbol: 'SOX', name: '費半', market: 'PHLX', updatedAt: '11-28 05:00', currency: 'PTS', decimals: 2, tick: 0.01, targetSpot: 5180.4, annualVol: 0.315, annualDrift: 0.15, avgVol: 48000000, seed: 5180, ttmEps: null, fwdEps: null },
-    { symbol: 'SPX', name: '標普500', market: 'INDEX', updatedAt: '11-28 05:00', currency: 'PTS', decimals: 2, tick: 0.01, targetSpot: 6012.5, annualVol: 0.145, annualDrift: 0.095, avgVol: 310000000, seed: 6012, ttmEps: null, fwdEps: null },
-    { symbol: 'USD/TWD', name: '美元', market: 'FX', updatedAt: '11-29 23:55', currency: 'TWD', decimals: 3, tick: 0.005, targetSpot: 32.385, annualVol: 0.062, annualDrift: 0.015, avgVol: 1450, seed: 3238, ttmEps: null, fwdEps: null },
-    { symbol: 'US10Y', name: '美債10Y', market: 'RATES', updatedAt: '11-28 06:00', currency: '%', decimals: 3, tick: 0.005, targetSpot: 4.285, annualVol: 0.165, annualDrift: -0.02, avgVol: 92000, seed: 1010, ttmEps: null, fwdEps: null },
-    { symbol: '2317.TW', name: '鴻海', market: 'TWSE', updatedAt: '11-27 13:30', currency: 'TWD', decimals: 1, tick: 0.5, targetSpot: 208.5, annualVol: 0.32, annualDrift: 0.14, avgVol: 61500, seed: 2317, ttmEps: 11.2, fwdEps: 13.8 },
-    { symbol: '2454.TW', name: '聯發科', market: 'TWSE', updatedAt: '11-27 13:30', currency: 'TWD', decimals: 0, tick: 5, targetSpot: 1315, annualVol: 0.305, annualDrift: 0.13, avgVol: 8900, seed: 2454, ttmEps: 66.5, fwdEps: 74.0 },
-    { symbol: '0050.TW', name: '元大台灣50', market: 'TWSE', updatedAt: '11-27 13:30', currency: 'TWD', decimals: 2, tick: 0.05, targetSpot: 196.4, annualVol: 0.19, annualDrift: 0.11, avgVol: 14800, seed: 50, ttmEps: null, fwdEps: null },
-    { symbol: '2603.TW', name: '長榮', market: 'TWSE', updatedAt: '11-27 13:30', currency: 'TWD', decimals: 1, tick: 0.5, targetSpot: 224.0, annualVol: 0.38, annualDrift: 0.10, avgVol: 24500, seed: 2603, ttmEps: 48.0, fwdEps: 36.0 },
+    { symbol: 'SOX', name: '費半', nameKey: 'assets.sox', market: 'PHLX', updatedAt: '11-28 05:00', currency: 'PTS', decimals: 2, tick: 0.01, targetSpot: 5180.4, annualVol: 0.315, annualDrift: 0.15, avgVol: 48000000, seed: 5180, ttmEps: null, fwdEps: null },
+    { symbol: 'SPX', name: '標普500', nameKey: 'assets.spx', market: 'INDEX', updatedAt: '11-28 05:00', currency: 'PTS', decimals: 2, tick: 0.01, targetSpot: 6012.5, annualVol: 0.145, annualDrift: 0.095, avgVol: 310000000, seed: 6012, ttmEps: null, fwdEps: null },
+    { symbol: 'USD/TWD', name: '美元', nameKey: 'assets.usd', market: 'FX', updatedAt: '11-29 23:55', currency: 'TWD', decimals: 3, tick: 0.005, targetSpot: 32.385, annualVol: 0.062, annualDrift: 0.015, avgVol: 1450, seed: 3238, ttmEps: null, fwdEps: null },
+    { symbol: 'US10Y', name: '美債10Y', nameKey: 'assets.us10y', market: 'RATES', updatedAt: '11-28 06:00', currency: '%', decimals: 3, tick: 0.005, targetSpot: 4.285, annualVol: 0.165, annualDrift: -0.02, avgVol: 92000, seed: 1010, ttmEps: null, fwdEps: null },
+    { symbol: '2317.TW', name: '鴻海', nameKey: 'assets.honhai', market: 'TWSE', updatedAt: '11-27 13:30', currency: 'TWD', decimals: 1, tick: 0.5, targetSpot: 208.5, annualVol: 0.32, annualDrift: 0.14, avgVol: 61500, seed: 2317, ttmEps: 11.2, fwdEps: 13.8 },
+    { symbol: '2454.TW', name: '聯發科', nameKey: 'assets.mediatek', market: 'TWSE', updatedAt: '11-27 13:30', currency: 'TWD', decimals: 0, tick: 5, targetSpot: 1315, annualVol: 0.305, annualDrift: 0.13, avgVol: 8900, seed: 2454, ttmEps: 66.5, fwdEps: 74.0 },
+    { symbol: '0050.TW', name: '元大台灣50', nameKey: 'assets.yuanta50', market: 'TWSE', updatedAt: '11-27 13:30', currency: 'TWD', decimals: 2, tick: 0.05, targetSpot: 196.4, annualVol: 0.19, annualDrift: 0.11, avgVol: 14800, seed: 50, ttmEps: null, fwdEps: null },
+    { symbol: '2603.TW', name: '長榮', nameKey: 'assets.evergreen', market: 'TWSE', updatedAt: '11-27 13:30', currency: 'TWD', decimals: 1, tick: 0.5, targetSpot: 224.0, annualVol: 0.38, annualDrift: 0.10, avgVol: 24500, seed: 2603, ttmEps: 48.0, fwdEps: 36.0 },
     { symbol: 'AAPL', name: 'Apple', market: 'NASDAQ', updatedAt: '11-28 05:00', currency: 'USD', decimals: 2, tick: 0.01, targetSpot: 237.3, annualVol: 0.22, annualDrift: 0.12, avgVol: 48000000, seed: 1001, ttmEps: 6.75, fwdEps: 7.45 },
     { symbol: 'MSFT', name: 'Microsoft', market: 'NASDAQ', updatedAt: '11-28 05:00', currency: 'USD', decimals: 2, tick: 0.01, targetSpot: 423.4, annualVol: 0.21, annualDrift: 0.13, avgVol: 22000000, seed: 1002, ttmEps: 12.4, fwdEps: 13.9 },
     { symbol: 'TSLA', name: 'Tesla', market: 'NASDAQ', updatedAt: '11-28 05:00', currency: 'USD', decimals: 2, tick: 0.01, targetSpot: 345.1, annualVol: 0.56, annualDrift: 0.18, avgVol: 95000000, seed: 1003, ttmEps: 3.1, fwdEps: 3.8 },
     { symbol: 'AVGO', name: 'Broadcom', market: 'NASDAQ', updatedAt: '11-28 05:00', currency: 'USD', decimals: 2, tick: 0.01, targetSpot: 162.4, annualVol: 0.39, annualDrift: 0.20, avgVol: 31000000, seed: 1004, ttmEps: 4.85, fwdEps: 6.2 },
     { symbol: 'AMD', name: 'AMD', market: 'NASDAQ', updatedAt: '11-28 05:00', currency: 'USD', decimals: 2, tick: 0.01, targetSpot: 137.2, annualVol: 0.46, annualDrift: 0.14, avgVol: 44000000, seed: 1005, ttmEps: 3.3, fwdEps: 4.9 },
     { symbol: 'QQQ', name: 'Nasdaq 100', market: 'NASDAQ', updatedAt: '11-28 05:00', currency: 'USD', decimals: 2, tick: 0.01, targetSpot: 509.8, annualVol: 0.19, annualDrift: 0.13, avgVol: 36000000, seed: 1006, ttmEps: null, fwdEps: null },
-    { symbol: 'KOSPI', name: '韓國KOSPI', market: 'KRX', updatedAt: '11-28 14:30', currency: 'PTS', decimals: 2, tick: 0.01, targetSpot: 2520, annualVol: 0.18, annualDrift: 0.06, avgVol: 450000000, seed: 1111, ttmEps: null, fwdEps: null },
-    { symbol: 'RSP', name: '等權標普', market: 'NYSE', updatedAt: '11-28 05:00', currency: 'USD', decimals: 2, tick: 0.01, targetSpot: 184.5, annualVol: 0.15, annualDrift: 0.09, avgVol: 6500000, seed: 1112, ttmEps: null, fwdEps: null },
-    { symbol: 'IEF', name: '10年債ETF', market: 'NASDAQ', updatedAt: '11-28 05:00', currency: 'USD', decimals: 2, tick: 0.01, targetSpot: 93.8, annualVol: 0.075, annualDrift: 0.02, avgVol: 7200000, seed: 1113, ttmEps: null, fwdEps: null },
-    { symbol: 'WTI', name: '原油', market: 'NYMEX', updatedAt: '11-28 05:00', currency: 'USD', decimals: 2, tick: 0.01, targetSpot: 69.2, annualVol: 0.34, annualDrift: 0.02, avgVol: 280000, seed: 1114, ttmEps: null, fwdEps: null },
-    { symbol: 'GOLD', name: '黃金', market: 'COMEX', updatedAt: '11-28 05:00', currency: 'USD', decimals: 1, tick: 0.1, targetSpot: 2650.0, annualVol: 0.15, annualDrift: 0.08, avgVol: 180000, seed: 1115, ttmEps: null, fwdEps: null },
-    { symbol: 'BTC', name: '比特幣', market: 'CRYPTO', updatedAt: '11-29 23:55', currency: 'USD', decimals: 0, tick: 1, targetSpot: 96500, annualVol: 0.62, annualDrift: 0.25, avgVol: 35000, seed: 1116, ttmEps: null, fwdEps: null },
-    { symbol: 'NDX', name: '那指100', market: 'NASDAQ', updatedAt: '11-28 05:00', currency: 'PTS', decimals: 2, tick: 0.01, targetSpot: 20900, annualVol: 0.20, annualDrift: 0.13, avgVol: 220000000, seed: 1117, ttmEps: null, fwdEps: null },
-    { symbol: '7203.T', name: '豐田汽車', market: 'TYO', updatedAt: '11-28 15:00', currency: 'JPY', decimals: 0, tick: 1, targetSpot: 3400, annualVol: 0.24, annualDrift: 0.08, avgVol: 22000000, seed: 7203, ttmEps: null, fwdEps: null },
-    { symbol: '9984.T', name: '軟銀集團', market: 'TYO', updatedAt: '11-28 15:00', currency: 'JPY', decimals: 0, tick: 1, targetSpot: 9200, annualVol: 0.36, annualDrift: 0.12, avgVol: 14000000, seed: 9984, ttmEps: null, fwdEps: null },
-    { symbol: '6758.T', name: '索尼集團', market: 'TYO', updatedAt: '11-28 15:00', currency: 'JPY', decimals: 0, tick: 1, targetSpot: 3200, annualVol: 0.27, annualDrift: 0.10, avgVol: 16000000, seed: 6758, ttmEps: null, fwdEps: null },
-    { symbol: '8035.T', name: '東京威力科創', market: 'TYO', updatedAt: '11-28 15:00', currency: 'JPY', decimals: 0, tick: 1, targetSpot: 24500, annualVol: 0.38, annualDrift: 0.14, avgVol: 4500000, seed: 8035, ttmEps: null, fwdEps: null },
-    { symbol: 'N225', name: '日經225', market: 'TYO', updatedAt: '11-28 15:00', currency: 'PTS', decimals: 2, tick: 0.01, targetSpot: 38500, annualVol: 0.20, annualDrift: 0.09, avgVol: 800000000, seed: 225, ttmEps: null, fwdEps: null }
+    { symbol: 'KOSPI', name: '韓國KOSPI', nameKey: 'assets.kospi', market: 'KRX', updatedAt: '11-28 14:30', currency: 'PTS', decimals: 2, tick: 0.01, targetSpot: 2520, annualVol: 0.18, annualDrift: 0.06, avgVol: 450000000, seed: 1111, ttmEps: null, fwdEps: null },
+    { symbol: 'RSP', name: '等權標普', nameKey: 'assets.rsp', market: 'NYSE', updatedAt: '11-28 05:00', currency: 'USD', decimals: 2, tick: 0.01, targetSpot: 184.5, annualVol: 0.15, annualDrift: 0.09, avgVol: 6500000, seed: 1112, ttmEps: null, fwdEps: null },
+    { symbol: 'IEF', name: '10年債ETF', nameKey: 'assets.ief', market: 'NASDAQ', updatedAt: '11-28 05:00', currency: 'USD', decimals: 2, tick: 0.01, targetSpot: 93.8, annualVol: 0.075, annualDrift: 0.02, avgVol: 7200000, seed: 1113, ttmEps: null, fwdEps: null },
+    { symbol: 'WTI', name: '原油', nameKey: 'assets.wti', market: 'NYMEX', updatedAt: '11-28 05:00', currency: 'USD', decimals: 2, tick: 0.01, targetSpot: 69.2, annualVol: 0.34, annualDrift: 0.02, avgVol: 280000, seed: 1114, ttmEps: null, fwdEps: null },
+    { symbol: 'GOLD', name: '黃金', nameKey: 'assets.gold', market: 'COMEX', updatedAt: '11-28 05:00', currency: 'USD', decimals: 1, tick: 0.1, targetSpot: 2650.0, annualVol: 0.15, annualDrift: 0.08, avgVol: 180000, seed: 1115, ttmEps: null, fwdEps: null },
+    { symbol: 'BTC', name: '比特幣', nameKey: 'assets.btc', market: 'CRYPTO', updatedAt: '11-29 23:55', currency: 'USD', decimals: 0, tick: 1, targetSpot: 96500, annualVol: 0.62, annualDrift: 0.25, avgVol: 35000, seed: 1116, ttmEps: null, fwdEps: null },
+    { symbol: 'NDX', name: '那指100', nameKey: 'assets.ndx', market: 'NASDAQ', updatedAt: '11-28 05:00', currency: 'PTS', decimals: 2, tick: 0.01, targetSpot: 20900, annualVol: 0.20, annualDrift: 0.13, avgVol: 220000000, seed: 1117, ttmEps: null, fwdEps: null },
+    { symbol: '7203.T', name: '豐田汽車', nameKey: 'assets.toyota', market: 'TYO', updatedAt: '11-28 15:00', currency: 'JPY', decimals: 0, tick: 1, targetSpot: 3400, annualVol: 0.24, annualDrift: 0.08, avgVol: 22000000, seed: 7203, ttmEps: null, fwdEps: null },
+    { symbol: '9984.T', name: '軟銀集團', nameKey: 'assets.softbank', market: 'TYO', updatedAt: '11-28 15:00', currency: 'JPY', decimals: 0, tick: 1, targetSpot: 9200, annualVol: 0.36, annualDrift: 0.12, avgVol: 14000000, seed: 9984, ttmEps: null, fwdEps: null },
+    { symbol: '6758.T', name: '索尼集團', nameKey: 'assets.sony', market: 'TYO', updatedAt: '11-28 15:00', currency: 'JPY', decimals: 0, tick: 1, targetSpot: 3200, annualVol: 0.27, annualDrift: 0.10, avgVol: 16000000, seed: 6758, ttmEps: null, fwdEps: null },
+    { symbol: '8035.T', name: '東京威力科創', nameKey: 'assets.tokyoElectron', market: 'TYO', updatedAt: '11-28 15:00', currency: 'JPY', decimals: 0, tick: 1, targetSpot: 24500, annualVol: 0.38, annualDrift: 0.14, avgVol: 4500000, seed: 8035, ttmEps: null, fwdEps: null },
+    { symbol: 'N225', name: '日經225', nameKey: 'assets.nikkei225', market: 'TYO', updatedAt: '11-28 15:00', currency: 'PTS', decimals: 2, tick: 0.01, targetSpot: 38500, annualVol: 0.20, annualDrift: 0.09, avgVol: 800000000, seed: 225, ttmEps: null, fwdEps: null }
   ];
+
+  /** Resolve an asset display name through i18n, falling back to the data name. */
+  function assetDisplayName(entry) {
+    if (!entry) return '';
+    if (entry.nameKey) {
+      const translated = _tr(entry.nameKey, null, entry.name || '');
+      if (translated) return translated;
+    }
+    return entry.name || entry.symbol || '';
+  }
 
   function hashSymbol(sym) {
     let h = 2166136261;
@@ -1520,7 +1538,7 @@
       : (isJp ? 1200 + (h % 8500) : 35 + (h % 380) + ((h % 99) / 100));
     const cfg = {
       symbol: sym,
-      name: isTw ? '台股' : (isJp ? '日股' : '美股'),
+      name: isTw ? _tr('fib.marketTw', null, '台股') : (isJp ? _tr('fib.marketJp', null, '日股') : _tr('fib.marketUs', null, '美股')),
       market: isTw ? 'TWSE' : (isJp ? 'TYO' : 'US'),
       updatedAt: isTw ? '11-27 13:30' : (isJp ? '11-28 15:00' : '11-28 05:00'),
       currency: isTw ? 'TWD' : (isJp ? 'JPY' : 'USD'),
@@ -1708,7 +1726,7 @@
       return {
         status: 'no_data',
         source: 'local',
-        message: '尚無日線歷史資料，無法推算斐波那契參考開倉價位。'
+        message: _tr('fib.noDailyData', null, '尚無日線歷史資料，無法推算斐波那契參考開倉價位。')
       };
     }
 
@@ -1732,7 +1750,7 @@
       return {
         status: 'no_data',
         source: 'local',
-        message: '日線資料無有效收盤價，無法推算斐波那契參考開倉價位。'
+        message: _tr('fib.noValidCloses', null, '日線資料無有效收盤價，無法推算斐波那契參考開倉價位。')
       };
     }
 
@@ -1787,7 +1805,7 @@
       return {
         status: 'needs_target',
         source: 'local',
-        message: '此標的尚無自動分析師平均目標價（例如加密貨幣或台股 ETF），請手動填入目標價以計算開倉價位。',
+        message: _tr('fib.noAnalystTarget', null, '此標的尚無自動分析師平均目標價（例如加密貨幣或台股 ETF），請手動填入目標價以計算開倉價位。'),
         spot: _roundDec(currentPrice, 4),
         current_price: _roundDec(currentPrice, 4),
         base_price: _roundDec(resolvedBase, 4),
@@ -1840,11 +1858,11 @@
 
     let isAboveTargetRegime = false;
     let anchorGrid = meanGrid;
-    let anchorLabel = `半年均線位置 (${meanRatio.toFixed(3)})`;
+    let anchorLabel = _tr('fib.anchorMeanLabel', { ratio: meanRatio.toFixed(3) }, `半年均線位置 (${meanRatio.toFixed(3)})`);
     if (meanGrid > ABOVE_TARGET_CAP_GRID) {
       isAboveTargetRegime = true;
       anchorGrid = ABOVE_TARGET_CAP_GRID;
-      anchorLabel = '0.786 基準線（長期高於目標價封頂）';
+      anchorLabel = _tr('fib.anchorCapLabel', null, '0.786 基準線（長期高於目標價封頂）');
     }
 
     const entryGrid = Math.max(0.0, anchorGrid - halfSwingGrids);
@@ -1860,11 +1878,23 @@
     }));
 
     const meanBandLabel = _describeFibGridBand(meanGrid);
-    const ruleSummary =
+    const ruleSummary = _tr(
+      'fib.ruleSummary',
+      {
+        base: resolvedBase.toFixed(2),
+        target: resolvedTarget.toFixed(2),
+        band: meanBandLabel,
+        swing: swingGrids.toFixed(2),
+        half: halfSwingGrids.toFixed(2),
+        anchor: anchorLabel,
+        raw: rawEntryPrice.toFixed(2),
+        entry: _formatCompactNum(recommendedEntryPrice)
+      },
       `起漲點 ${resolvedBase.toFixed(2)} (0) → 目標價 ${resolvedTarget.toFixed(2)} (1)；` +
       `近半年平均回測位於 ${meanBandLabel}，震盪幅度 ${swingGrids.toFixed(2)} 格（半幅 ${halfSwingGrids.toFixed(2)} 格）。` +
       `基準採「${anchorLabel}」扣減 ${halfSwingGrids.toFixed(2)} 格得精算價 ${rawEntryPrice.toFixed(2)}，` +
-      `取整數參考開倉價 ${_formatCompactNum(recommendedEntryPrice)}。`;
+      `取整數參考開倉價 ${_formatCompactNum(recommendedEntryPrice)}。`
+    );
 
     return {
       status: 'ok',
@@ -2344,9 +2374,9 @@
       const uHi = Math.max(mBands.p90[mEnd], tBands.p90[tEnd]);
       const overlapPct = lo < hi ? ((hi - lo) / Math.max(1e-8, uHi - uLo)) * 100 : 0;
 
-      let regimeLabel = '收斂';
-      if (spreadPct > 0.35) regimeLabel = '總經偏多';
-      else if (spreadPct < -0.35) regimeLabel = '總經偏空';
+      let regimeLabel = _tr('models.divergenceConverge', null, '收斂');
+      if (spreadPct > 0.35) regimeLabel = _tr('models.divergenceMacroBull', null, '總經偏多');
+      else if (spreadPct < -0.35) regimeLabel = _tr('models.divergenceMacroBear', null, '總經偏空');
 
       macroTechDiff = {
         spreadPrice,
@@ -2519,7 +2549,51 @@
       if (!data || typeof data !== 'object') return { ok: false, available: false, series: [] };
       return data;
     } catch (_) {
-      return { ok: false, available: false, reason: '融資資料連線失敗', series: [] };
+      return { ok: false, available: false, reason: _tr('charts.marginConnFail', null, '融資資料連線失敗'), series: [] };
+    }
+  }
+
+  async function fetchWatchlistNews(opts = {}) {
+    const {
+      refresh = false,
+      days = 7,
+      symbol = 'ALL',
+      market = 'ALL',
+      majorOnly = false
+    } = opts;
+    const params = new URLSearchParams();
+    if (refresh) params.set('refresh', '1');
+    params.set('days', String(days));
+    params.set('symbol', symbol);
+    params.set('market', market);
+    if (majorOnly) params.set('major_only', '1');
+    try {
+      const res = await fetch(`/api/watchlist/news?${params.toString()}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data || !data.ok) {
+        return { ok: false, error: (data && data.error) || `HTTP ${res.status}`, items: [], count24h: 0, degradedSources: [] };
+      }
+      return { ok: true, ...data };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err), items: [], count24h: 0, degradedSources: [] };
+    }
+  }
+
+  async function translateWatchlistNewsSummary(id, text, lang = 'zh-Hant') {
+    try {
+      const res = await fetch('/api/watchlist/news/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, text, lang }),
+        cache: 'no-store'
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data) {
+        return { ok: false, translated: false, text: '', fallbackReason: (data && data.fallbackReason) || `HTTP ${res.status}` };
+      }
+      return { ok: true, translated: Boolean(data.translated), text: data.translated || '', fallbackReason: data.fallbackReason || null };
+    } catch (err) {
+      return { ok: false, translated: false, text: '', fallbackReason: String((err && err.message) || err) };
     }
   }
 
@@ -2570,8 +2644,8 @@
       return {
         hasData: false,
         loading: true,
-        label: '融資餘額',
-        reason: '融資資料載入中…',
+        label: _tr('charts.marginBalance', null, '融資餘額'),
+        reason: _tr('charts.marginLoading', null, '融資資料載入中…'),
         values: new Array(barCount).fill(null),
         d1: new Array(barCount).fill(null),
         d2: new Array(barCount).fill(null),
@@ -2584,8 +2658,8 @@
         hasData: false,
         loading: false,
         kind: payload.kind || '',
-        label: payload.label || '融資餘額',
-        reason: payload.reason || '暫無融資餘額資料',
+        label: payload.label || _tr('charts.marginBalance', null, '融資餘額'),
+        reason: payload.reason || _tr('charts.marginNoData', null, '暫無融資餘額資料'),
         values: new Array(barCount).fill(null),
         d1: new Array(barCount).fill(null),
         d2: new Array(barCount).fill(null),
@@ -2606,8 +2680,8 @@
         hasData: false,
         loading: false,
         kind: payload.kind || '',
-        label: payload.label || '融資餘額',
-        reason: payload.reason || '暫無融資餘額資料',
+        label: payload.label || _tr('charts.marginBalance', null, '融資餘額'),
+        reason: payload.reason || _tr('charts.marginNoData', null, '暫無融資餘額資料'),
         values: new Array(barCount).fill(null),
         d1: new Array(barCount).fill(null),
         d2: new Array(barCount).fill(null),
@@ -2644,7 +2718,7 @@
       hasData: true,
       loading: false,
       kind: payload.kind || '',
-      label: payload.label || '融資餘額',
+      label: payload.label || _tr('charts.marginBalance', null, '融資餘額'),
       unit: payload.unit || '',
       cadence: payload.cadence || 'daily',
       sourceName: payload.sourceName || '',
@@ -2668,7 +2742,14 @@
 
   function formatVolume(v) {
     if (!v || v <= 0 || !Number.isFinite(v)) return '--';
-    if (v >= 1e8) return (v / 1e8).toFixed(2) + '億';
+    if (v >= 1e8) {
+      // zh/ja use the 億 (100M) unit; en reads better in millions.
+      const lang = global.QuantI18n && typeof global.QuantI18n.getLang === 'function'
+        ? global.QuantI18n.getLang()
+        : 'zh-Hant';
+      if (lang === 'en') return (v / 1e6).toFixed(2) + 'M';
+      return (v / 1e8).toFixed(2) + _tr('common.volumeUnitYi', null, '億');
+    }
     if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
     if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
     return String(Math.round(v));
@@ -2683,6 +2764,7 @@
     QG_GROUPS,
     FIB_RATIOS,
     FIB_LABELS,
+    assetDisplayName,
     calcSMA,
     calcEMA,
     calcVolSMA,
@@ -2719,6 +2801,8 @@
     removeWatchlistSymbol,
     fetchFundamentals,
     fetchMarginBalance,
+    fetchWatchlistNews,
+    translateWatchlistNewsSummary,
     fetchQuantGlassHealth,
     startQuantGlassServices,
     streamQuantGlassForecast,

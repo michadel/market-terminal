@@ -1,0 +1,190 @@
+/* market-terminal Read the Docs custom styling — Bloomberg Terminal aesthetic */
+
+:root {
+  --mt-amber: #ff9900;
+  --mt-amber-soft: rgba(255, 153, 0, 0.28);
+  --mt-amber-border: rgba(255, 153, 0, 0.65);
+  --mt-border: rgba(148, 163, 184, 0.25);
+  --mt-surface: rgba(15, 23, 42, 0.04);
+  --mt-video-bg: #000000;
+}
+
+[data-md-color-scheme="slate"] {
+  --mt-border: #262626;
+  --mt-surface: #0a0a0a;
+}
+
+/* Bloomberg-style language & auto-translate bar */
+.mt-translate-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.45rem 0.75rem;
+  margin-bottom: 1.1rem;
+  background: #0a0a0a;
+  border: 1px solid #262626;
+  border-left: 3px solid var(--mt-amber);
+  border-radius: 5px;
+  font-family: var(--md-code-font-family);
+  font-size: 0.72rem;
+  color: #e5e5e5;
+}
+
+.mt-tr-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.mt-tr-tag {
+  color: var(--mt-amber);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin-right: 0.2rem;
+}
+
+.mt-tr-label {
+  color: #a3a3a3;
+  margin-right: 0.1rem;
+}
+
+.mt-tr-btn,
+.mt-tr-select {
+  appearance: none;
+  background: #141414;
+  color: #e5e5e5 !important;
+  border: 1px solid #2e2e2e;
+  border-radius: 4px;
+  padding: 0.2rem 0.5rem;
+  font-family: inherit;
+  font-size: 0.7rem;
+  line-height: 1.3;
+  text-decoration: none !important;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.mt-tr-btn:hover,
+.mt-tr-select:hover {
+  border-color: var(--mt-amber);
+  color: var(--mt-amber) !important;
+}
+
+.mt-tr-btn.is-active {
+  background: rgba(255, 153, 0, 0.16);
+  border-color: var(--mt-amber);
+  color: var(--mt-amber) !important;
+  font-weight: 700;
+}
+
+.mt-tr-reset {
+  border-color: rgba(255, 59, 48, 0.45);
+  color: #ff6b6b !important;
+}
+
+.mt-tr-status {
+  color: #f59e0b;
+  font-size: 0.68rem;
+}
+
+/* Suppress Google Translate default floating top banner */
+.goog-te-banner-frame.skiptranslate,
+iframe.goog-te-banner-frame,
+body > .skiptranslate {
+  display: none !important;
+}
+
+body {
+  top: 0px !important;
+}
+
+/* Feature grid cards */
+.md-typeset .grid.cards > ul > li,
+.md-typeset .grid.cards > ol > li {
+  border: 1px solid var(--mt-border);
+  border-radius: 6px;
+  transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+
+.md-typeset .grid.cards > ul > li:hover,
+.md-typeset .grid.cards > ol > li:hover {
+  border-color: var(--mt-amber-border);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px -12px rgba(255, 153, 0, 0.35);
+}
+
+/* Video showcase frame — Bloomberg Terminal bezel */
+.mt-video-frame {
+  border: 1px solid #262626;
+  border-top: 2px solid var(--mt-amber);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--mt-video-bg);
+  margin: 0.75rem 0 1.25rem;
+  box-shadow: 0 12px 28px -14px rgba(0, 0, 0, 0.65);
+}
+
+.mt-video-frame video {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--mt-video-bg);
+}
+
+.mt-video-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.85rem;
+  font-size: 0.78rem;
+  font-family: var(--md-code-font-family);
+  color: #e5e5e5;
+  background: #0a0a0a;
+  border-top: 1px solid #262626;
+}
+
+.mt-video-caption strong {
+  color: var(--mt-amber);
+}
+
+/* Inline status & capability pills */
+.mt-pill {
+  display: inline-block;
+  padding: 0.14rem 0.55rem;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-family: var(--md-code-font-family);
+  border: 1px solid var(--mt-border);
+  background: var(--mt-surface);
+  vertical-align: middle;
+}
+
+.mt-pill.teal {
+  color: #00d26a;
+  border-color: rgba(0, 210, 106, 0.45);
+}
+
+.mt-pill.amber {
+  color: var(--mt-amber);
+  border-color: var(--mt-amber-soft);
+}
+
+/* Tabular numbers in data tables */
+.md-typeset table:not([class]) td,
+.md-typeset table:not([class]) th {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clean terminal screenshots */
+.md-typeset img[src*="screen-"],
+.md-typeset img[src*="hero-banner"],
+.md-typeset img[src*="whats-new-banner"] {
+  border-radius: 6px;
+  border: 1px solid #262626;
+}
