@@ -2468,6 +2468,8 @@ def _fetch_yahoo_fundamentals_via_crumb(ysym: str) -> dict[str, float] | None:
                 ("forwardPE", sd.get("forwardPE") or ks.get("forwardPE")),
                 ("trailingEps", ks.get("trailingEps")),
                 ("forwardEps", ks.get("forwardEps")),
+                ("priceToBook", ks.get("priceToBook") or sd.get("priceToBook")),
+                ("bookValue", ks.get("bookValue")),
             ):
                 fv = _extract_yahoo_float(val)
                 if fv is not None:
@@ -2505,7 +2507,7 @@ def _fetch_yahoo_fundamentals_via_venv_yfinance(ysym: str) -> dict[str, float] |
         "import yfinance as yf\n"
         "info = yf.Ticker(sys.argv[1]).info or {}\n"
         "out = {}\n"
-        "for k in ('trailingPE', 'forwardPE', 'trailingEps', 'forwardEps'):\n"
+        "for k in ('trailingPE', 'forwardPE', 'trailingEps', 'forwardEps', 'priceToBook', 'bookValue'):\n"
         "    try:\n"
         "        v = float(info.get(k))\n"
         "        if math.isfinite(v) and v > 0:\n"
@@ -2546,6 +2548,8 @@ def fetch_fundamentals(symbol: str) -> dict:
             "forwardPE": None,
             "trailingEps": None,
             "forwardEps": None,
+            "priceToBook": None,
+            "bookValue": None,
             "source": "none",
             "isFallback": False,
             "isStaleCache": False,
@@ -2565,6 +2569,8 @@ def fetch_fundamentals(symbol: str) -> dict:
                 "forwardPE": cached_data.get("forwardPE") if cached_data else None,
                 "trailingEps": cached_data.get("trailingEps") if cached_data else None,
                 "forwardEps": cached_data.get("forwardEps") if cached_data else None,
+                "priceToBook": cached_data.get("priceToBook") if cached_data else None,
+                "bookValue": cached_data.get("bookValue") if cached_data else None,
                 "source": src,
                 "isFallback": src == "yfinance_fallback",
                 "isStaleCache": src == "stale_cache",
@@ -2594,6 +2600,8 @@ def fetch_fundamentals(symbol: str) -> dict:
         "forwardPE": result.get("forwardPE") if result else None,
         "trailingEps": result.get("trailingEps") if result else None,
         "forwardEps": result.get("forwardEps") if result else None,
+        "priceToBook": result.get("priceToBook") if result else None,
+        "bookValue": result.get("bookValue") if result else None,
         "source": source,
         "isFallback": source == "yfinance_fallback",
         "isStaleCache": source == "stale_cache",
@@ -3352,7 +3360,6 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=4173)
     ap.add_argument("--host", default="::")
-    ap.add_argument("--no-models", action="store_true", help="Do not auto-start QuantGlass 4-model services on boot")
     args = ap.parse_args()
     handler = partial(Handler, directory=str(STATIC_DIR))
     try:
@@ -3366,15 +3373,6 @@ def main():
     global _active_httpd
     _active_httpd = httpd
     print(f"Serving {STATIC_DIR} + live market API on http://localhost:{args.port}", flush=True)
-    if not args.no_models and _has_quantglass_venvs(PRICE_PREDICTION_ROOT):
-        def _auto_start_qg():
-            try:
-                res = start_quantglass_services()
-                print(f"[QuantGlass] Boot auto-start: {res.get('status')}", flush=True)
-            except Exception as exc:
-                print(f"[QuantGlass] Boot auto-start skipped: {exc}", flush=True)
-
-        threading.Thread(target=_auto_start_qg, name="qg-boot-autostart", daemon=True).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

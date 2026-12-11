@@ -4,6 +4,17 @@
 
 ---
 
+## [2026-12-09]
+
+### Added
+- **股價淨值比（PB）估值副圖與反推指標**：新增 `calcPBValuation` 計算引擎與獨立 PB 副圖（支援日K與週／月K），繪製歷史 PB、EMA 均線、`±1 SD / ±2 SD` 估值軌道與目標 PB 反推合理價，並支援於「參數」輸入目標 PB 與手動淨值（BVPS）覆寫；後端 `/api/fundamentals` 同步擴充 `priceToBook` 與 `bookValue` 欄位，補齊四語系字典鍵值與 `tests/test_pb_valuation.py` 測試。
+- **跨系統換行符規範**：新增 `.gitattributes` 統一文字檔為 LF（`.bat`/`.cmd`/`.ps1` 維持 CRLF），消除跨環境假性差異。
+
+### Removed
+- **清理未使用之 `advisor` 模組**：移除未經主終端前端與 `server.py` 呼叫的 `forecast_engine/gateway/api/advisor.py`、`forecast_engine/gateway/core/advisor.py` 及其路由掛載。
+
+---
+
 ## [2026-12-06]
 
 ### Added

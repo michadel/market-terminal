@@ -33,7 +33,7 @@
 | `GET` | `/api/health` | — | 回傳 `{ ok, cacheEntries, ttl }` 健康狀態 |
 | `GET` | `/api/chart` | `symbol`、`interval` (`1d` \| `1wk` \| `1mo`)、`range` (`1mo` \| `3mo` \| `6mo` \| `1y` \| `2y` \| `5y` \| `10y` \| `ytd` \| `max`) | 取得正規化 OHLCV K 線資料 |
 | `GET` | `/api/quotes` | `symbols`（逗號分隔，最多 `40` 檔） | 平行批次查詢即時報價（`ThreadPoolExecutor(8)`） |
-| `GET` | `/api/fundamentals` | `symbol` | 取得 Trailing PE、Forward PE、TTM/Fwd EPS 與分析師目標價 |
+| `GET` | `/api/fundamentals` | `symbol` | 取得 Trailing PE、Forward PE、TTM/Fwd EPS、Price-to-Book (`priceToBook`)、每股淨值 (`bookValue` / BVPS) 與分析師目標價 |
 | `GET` | `/api/margin` | `symbol` | 取得台股（FinMind）或美股（FINRA）融資餘額序列與一／二階導數 |
 | `GET` | `/api/macro` | — | 平行彙整 5 項總經指標快照 |
 | `GET` | `/api/fib-entry` | `symbol`、`target_price`（選填）、`base_price`（選填） | 優先代理 QuantGlass 計算斐波那契參考開倉價；離線時使用本地純標準庫運算 |

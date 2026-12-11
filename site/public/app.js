@@ -25,6 +25,7 @@
     calcVolumeProfileAndSR,
     calcSmartMoneyVolume,
     calcPEValuation,
+    calcPBValuation,
     calcMarginSeries,
     computeQuantStats,
     normalizeSymbolInput,
@@ -174,6 +175,7 @@
       showSR: true,
       showSMV: false,
       showPE: false,
+      showPB: false,
       showMargin: true,
       maFast: 5,
       maSlow: 20,
@@ -189,7 +191,9 @@
       swingLen: 5,
       smvZ: 2.0,
       targetPe: 20,
-      manualEps: 0
+      manualEps: 0,
+      targetPb: 2.0,
+      manualBvps: 0
     },
     weekly: {
       showMA: true,
@@ -203,6 +207,7 @@
       showSR: true,
       showSMV: false,
       showPE: false,
+      showPB: false,
       maFast: 10,
       maMid: 30,
       maSlow: 60,
@@ -217,7 +222,9 @@
       swingLen: 5,
       smvZ: 2.0,
       targetPe: 20,
-      manualEps: 0
+      manualEps: 0,
+      targetPb: 2.0,
+      manualBvps: 0
     }
   };
 
@@ -1934,10 +1941,14 @@
       if (cached && cached.available) {
         asset.liveTrailingPe = cached.trailingPE;
         asset.liveForwardPe = cached.forwardPE;
+        asset.livePriceToBook = cached.priceToBook;
         if (!asset.ttmEps && cached.trailingEps) asset.ttmEps = cached.trailingEps;
         if (!asset.fwdEps && cached.forwardEps) asset.fwdEps = cached.forwardEps;
+        if (!asset.bvps && cached.bookValue) asset.bvps = cached.bookValue;
         if (state.symbol === asset.symbol) {
           renderPriceDesc(asset);
+          if (state.daily.showPE || state.daily.showPB) renderDailyChart(asset, true);
+          if (state.weekly.showPE || state.weekly.showPB) renderWeeklyChart(asset, true);
         }
       }
       evaluateAndRenderHealth();
@@ -1957,11 +1968,13 @@
     if (res.available) {
       asset.liveTrailingPe = res.trailingPE;
       asset.liveForwardPe = res.forwardPE;
+      asset.livePriceToBook = res.priceToBook;
       if (!asset.ttmEps && res.trailingEps) asset.ttmEps = res.trailingEps;
       if (!asset.fwdEps && res.forwardEps) asset.fwdEps = res.forwardEps;
+      if (!asset.bvps && res.bookValue) asset.bvps = res.bookValue;
       renderPriceDesc(asset);
-      if (state.daily.showPE) renderDailyChart(asset, true);
-      if (state.weekly.showPE) renderWeeklyChart(asset, true);
+      if (state.daily.showPE || state.daily.showPB) renderDailyChart(asset, true);
+      if (state.weekly.showPE || state.weekly.showPB) renderWeeklyChart(asset, true);
     }
     evaluateAndRenderHealth();
   }
@@ -3157,12 +3170,16 @@
   function buildPineDatasets(bars, cfg, asset, peMaLen) {
     const ttmEps = cfg.manualEps > 0 ? cfg.manualEps : asset.ttmEps;
     const fwdEps = cfg.manualEps > 0 ? cfg.manualEps : asset.fwdEps;
+    const bvps = cfg.manualBvps > 0
+      ? cfg.manualBvps
+      : (asset.bvps || (asset.livePriceToBook > 0 && bars.length ? bars[bars.length - 1].close / asset.livePriceToBook : null));
     const macd = calcMACD(bars, cfg.macdFast, cfg.macdSlow, cfg.macdSignal);
     const liqSignals = cfg.showLIQ ? calcLiquidityHunter(bars, cfg.swingLen) : [];
     const vpSr = cfg.showSR ? calcVolumeProfileAndSR(bars, { swingLen: cfg.swingLen, tick: asset.tick }) : null;
     const smv = calcSmartMoneyVolume(bars, { zLen: 50, thAbs: cfg.smvZ });
     const pe = cfg.showPE ? calcPEValuation(bars, { ttmEps, fwdEps, maLen: peMaLen, targetPe: cfg.targetPe }) : null;
-    return { macd, liqSignals, vpSr, smv, pe };
+    const pb = cfg.showPB ? calcPBValuation(bars, { bvps, maLen: peMaLen, targetPb: cfg.targetPb }) : null;
+    return { macd, liqSignals, vpSr, smv, pe, pb };
   }
 
   function renderDailyChart(asset, preserveRange) {
@@ -3172,13 +3189,14 @@
     const rsi = calcRSI(asset.daily, dc.rsiPeriod);
     const vmaFast = calcVolSMA(asset.daily, dc.vmaFast);
     const vmaSlow = calcVolSMA(asset.daily, dc.vmaSlow);
-    const { macd, liqSignals, vpSr, smv, pe } = buildPineDatasets(asset.daily, dc, asset, 252);
+    const { macd, liqSignals, vpSr, smv, pe, pb } = buildPineDatasets(asset.daily, dc, asset, 252);
     const margin = dc.showMargin ? calcMarginSeries(asset.daily, asset.marginPayload) : null;
 
     dailyChart.setSubPaneToggles({
       showMACD: dc.showMACD,
       showRSI: dc.showRSI,
       showPE: dc.showPE,
+      showPB: dc.showPB,
       showMargin: dc.showMargin
     });
     dailyChart.setPineToggles({ showLIQ: dc.showLIQ, showSR: dc.showSR, showSMV: dc.showSMV });
@@ -3199,6 +3217,7 @@
       smv,
       smvZ: dc.smvZ,
       pe,
+      pb,
       margin,
       overlays: [
         { label: `MA${dc.maFast}`, data: calcSMA(asset.daily, dc.maFast), colorKey: 'ma1', visible: dc.showMA },
@@ -3221,9 +3240,9 @@
     const rsi = calcRSI(bars, wc.rsiPeriod);
     const vmaFast = calcVolSMA(bars, wc.vmaFast);
     const vmaSlow = calcVolSMA(bars, wc.vmaSlow);
-    const { macd, liqSignals, vpSr, smv, pe } = buildPineDatasets(bars, wc, asset, isMonthly ? 24 : 52);
+    const { macd, liqSignals, vpSr, smv, pe, pb } = buildPineDatasets(bars, wc, asset, isMonthly ? 24 : 52);
 
-    weeklyChart.setSubPaneToggles({ showMACD: wc.showMACD, showRSI: wc.showRSI, showPE: wc.showPE });
+    weeklyChart.setSubPaneToggles({ showMACD: wc.showMACD, showRSI: wc.showRSI, showPE: wc.showPE, showPB: wc.showPB });
     weeklyChart.setPineToggles({ showLIQ: wc.showLIQ, showSR: wc.showSR, showSMV: wc.showSMV });
     weeklyChart.setData(bars, {
       decimals: asset.decimals,
@@ -3242,6 +3261,7 @@
       smv,
       smvZ: wc.smvZ,
       pe,
+      pb,
       overlays: [
         { label: `MA${wc.maFast}`, data: calcSMA(bars, wc.maFast), colorKey: 'ma1', visible: wc.showMA },
         { label: `MA${wc.maMid}`, data: calcSMA(bars, wc.maMid), colorKey: 'ma2', visible: wc.showMA },
@@ -3435,6 +3455,8 @@
     ['dSmvZ', 'daily', 'smvZ', true],
     ['dTargetPe', 'daily', 'targetPe', true],
     ['dManualEps', 'daily', 'manualEps', true],
+    ['dTargetPb', 'daily', 'targetPb', true],
+    ['dManualBvps', 'daily', 'manualBvps', true],
     ['wMaFast', 'weekly', 'maFast', false],
     ['wMaMid', 'weekly', 'maMid', false],
     ['wMaSlow', 'weekly', 'maSlow', false],
@@ -3448,7 +3470,9 @@
     ['wSwingLen', 'weekly', 'swingLen', false],
     ['wSmvZ', 'weekly', 'smvZ', true],
     ['wTargetPe', 'weekly', 'targetPe', true],
-    ['wManualEps', 'weekly', 'manualEps', true]
+    ['wManualEps', 'weekly', 'manualEps', true],
+    ['wTargetPb', 'weekly', 'targetPb', true],
+    ['wManualBvps', 'weekly', 'manualBvps', true]
   ];
 
   const IND_STATE_MAP = {
@@ -3462,6 +3486,7 @@
     sr: 'showSR',
     smv: 'showSMV',
     pe: 'showPE',
+    pb: 'showPB',
     margin: 'showMargin',
     orders: 'showOrders',
     forecast: 'showForecast'
@@ -4465,6 +4490,7 @@
         if (ind === 'sr') cfg.showSR = on;
         if (ind === 'smv') cfg.showSMV = on;
         if (ind === 'pe') cfg.showPE = on;
+        if (ind === 'pb') cfg.showPB = on;
         if (ind === 'margin') {
           cfg.showMargin = on;
           if (on && asset && !marginCache.has(asset.symbol)) {

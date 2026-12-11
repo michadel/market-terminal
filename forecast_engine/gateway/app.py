@@ -194,13 +194,6 @@ def create_app(
         pass
 
     try:
-        from gateway.api import advisor as advisor_api
-
-        application.include_router(advisor_api.router)
-    except ImportError:
-        pass
-
-    try:
         from gateway.api import strategy as strategy_api
 
         application.include_router(strategy_api.router)

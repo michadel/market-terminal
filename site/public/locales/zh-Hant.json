@@ -28,7 +28,7 @@
     "exportTitle": "匯出狀態 JSON",
     "import": "載入",
     "importTitle": "從 JSON 載入狀態",
-    "bossModeTitle": "專業終端即時報價閃爍模式",
+    "bossModeTitle": "咖啡廳模式: 讓介面閃爍看起來更像專業終端機，假裝頻繁報價，沒有實質的意義",
     "greenUp": "綠漲紅跌",
     "redUp": "紅漲綠跌",
     "solid": "實心",
@@ -476,7 +476,9 @@
     "toolMagnet": "磁鐵吸附 OHLC",
     "toolClearDrawings": "清除畫線",
     "marginConnFail": "融資資料連線失敗",
-    "marginNoData": "暫無融資餘額資料"
+    "marginNoData": "暫無融資餘額資料",
+    "noBvpsPrompt": "無內建淨值 — 請於「參數」輸入手動淨值",
+    "pbTargetSummary": "目標 {targetPb}x → {imp}"
   },
   "macro": {
     "title": "總經情緒",
@@ -878,7 +880,8 @@
     "smvTitle": "Smart Money 異常量能氣泡與水平位",
     "peTitle": "本益比 & 前瞻本益比 ± SD 估值反推",
     "margin": "融資",
-    "marginTitle": "融資餘額與一、二階導數（台股大盤/個股、美股 FINRA）"
+    "marginTitle": "融資餘額與一、二階導數（台股大盤/個股、美股 FINRA）",
+    "pbTitle": "股價淨值比 ± SD 估值反推"
   },
   "param": {
     "maFast": "MA快",
@@ -890,7 +893,9 @@
     "macdSlow": "MACD慢",
     "macdSignal": "MACD訊",
     "targetPe": "目標PE",
-    "manualEps": "手動EPS"
+    "manualEps": "手動EPS",
+    "targetPb": "目標PB",
+    "manualBvps": "手動淨值"
   },
   "fc": {
     "horizonAria": "天期",

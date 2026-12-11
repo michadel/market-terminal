@@ -28,7 +28,7 @@
     "exportTitle": "Export state JSON",
     "import": "Import",
     "importTitle": "Load state from JSON",
-    "bossModeTitle": "Pro terminal real-time quote flash mode",
+    "bossModeTitle": "Cafe Mode: Makes the UI flash to look like a pro terminal, pretending to stream frequent quotes with no real purpose",
     "greenUp": "Green up / Red down",
     "redUp": "Red up / Green down",
     "solid": "Solid",
@@ -476,7 +476,9 @@
     "toolMagnet": "OHLC Magnet Snap",
     "toolClearDrawings": "Clear Drawings",
     "marginConnFail": "Margin data connection failed",
-    "marginNoData": "No margin balance data yet"
+    "marginNoData": "No margin balance data yet",
+    "noBvpsPrompt": "No built-in BVPS — enter manual BVPS in Params",
+    "pbTargetSummary": "Target {targetPb}x → {imp}"
   },
   "macro": {
     "title": "Macro sentiment",
@@ -878,7 +880,8 @@
     "smvTitle": "Smart Money volume anomalies & levels",
     "peTitle": "P/E & Forward P/E ± SD valuation bands",
     "margin": "Margin",
-    "marginTitle": "Margin balance with 1st/2nd derivatives (TW index/stocks, US FINRA)"
+    "marginTitle": "Margin balance with 1st/2nd derivatives (TW index/stocks, US FINRA)",
+    "pbTitle": "P/B ± SD valuation bands"
   },
   "param": {
     "maFast": "MA fast",
@@ -890,7 +893,9 @@
     "macdSlow": "MACD slow",
     "macdSignal": "MACD signal",
     "targetPe": "Target P/E",
-    "manualEps": "Manual EPS"
+    "manualEps": "Manual EPS",
+    "targetPb": "Target P/B",
+    "manualBvps": "Manual BVPS"
   },
   "fc": {
     "horizonAria": "Horizon",

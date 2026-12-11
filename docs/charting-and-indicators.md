@@ -43,6 +43,7 @@
 | `SR/VP` | Buyers & Sellers + 支撐壓力 | `Swing = 5` | 價格區間買賣籌碼分佈（Volume Profile）、POC 控制點與動態支撐壓力帶 |
 | `SMV` | Smart Money Volume | `SMV Z = 2.0` | 異常量能 Z-Score 氣泡與對應水平參考位 |
 | `PE` | 本益比估值反推 | `目標PE = 20`、`手動EPS = 0`（自動） | 僅日K；結合 `/api/fundamentals` 之 TTM/Forward EPS 與 5 年收盤價計算歷史 PE 分位與 `±SD` 估值軌道 |
+| `PB` | 股價淨值比估值反推 | `目標PB = 2.0`、`手動淨值 = 0`（自動） | 日K與週／月K皆支援；結合 `/api/fundamentals` 之每股淨值（BVPS / `bookValue`）或手動淨值計算歷史 PB 分位與 `±SD` 估值軌道，並依目標 PB 反推合理價 |
 | `融資` | 融資餘額副圖 | — | 僅日K（支援台股大盤 `^TWII`、台股個股 `.TW`/`.TWO` 與美股 FINRA）；繪製融資餘額與一階／二階導數 |
 
 !!! note "關於 Pine Script 與自訂指標"

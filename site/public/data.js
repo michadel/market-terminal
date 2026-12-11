@@ -757,6 +757,125 @@
     };
   }
 
+  function calcPBValuation(bars, opts = {}) {
+    const {
+      bvps = null,
+      maLen = 252,
+      minStdBars = 20,
+      sd1Mult = 1.0,
+      sd2Mult = 2.0,
+      maxPbCap = 50,
+      targetPb = 2.0
+    } = opts;
+
+    const n = Array.isArray(bars) ? bars.length : 0;
+    const validBvps = Number.isFinite(bvps) && bvps > 0 ? bvps : null;
+
+    const currentPb = new Array(n).fill(null);
+    const maPb = new Array(n).fill(null);
+    const stdPb = new Array(n).fill(null);
+    const upper1 = new Array(n).fill(null);
+    const lower1 = new Array(n).fill(null);
+    const upper2 = new Array(n).fill(null);
+    const lower2 = new Array(n).fill(null);
+
+    if (!n || !validBvps) {
+      return {
+        hasData: false,
+        currentPb,
+        maPb,
+        stdPb,
+        upper1,
+        lower1,
+        upper2,
+        lower2,
+        targetPb,
+        bvps: validBvps,
+        latestPb: null,
+        latestMaPb: null,
+        latestStdPb: null,
+        diffPct: null,
+        zScore: null,
+        dragZ: null,
+        impPrice: null,
+        impChgPct: null
+      };
+    }
+
+    const cap = (v) => (Number.isFinite(v) && v > 0 ? (maxPbCap > 0 && v > maxPbCap ? maxPbCap : v) : null);
+    const alpha = 2.0 / (Math.max(2, maLen) + 1.0);
+    const lambda = 1.0 - alpha;
+    let emaW = 0;
+    let emaW2 = 0;
+    let emaVal = null;
+    let emaS = 0;
+    let validN = 0;
+
+    for (let i = 0; i < n; i++) {
+      const c = bars[i].close;
+      const pb = cap(c / validBvps);
+      currentPb[i] = pb;
+
+      if (pb !== null) {
+        validN++;
+        emaW = lambda * emaW + 1.0;
+        emaW2 = lambda * lambda * emaW2 + 1.0;
+        const effAlpha = 1.0 / emaW;
+        if (emaVal === null) {
+          emaVal = pb;
+          emaS = 0;
+        } else {
+          const d1 = pb - emaVal;
+          emaVal = emaVal + effAlpha * d1;
+          const d2 = pb - emaVal;
+          emaS = lambda * emaS + d1 * d2;
+        }
+        maPb[i] = emaVal;
+        const denom = emaW - (emaW > 0 ? emaW2 / emaW : 0);
+        if (validN >= minStdBars && denom > 0) {
+          const sd = Math.sqrt(Math.max(0, emaS / denom));
+          stdPb[i] = sd;
+          upper1[i] = emaVal + sd1Mult * sd;
+          if (emaVal - sd1Mult * sd > 0) lower1[i] = emaVal - sd1Mult * sd;
+          upper2[i] = emaVal + sd2Mult * sd;
+          if (emaVal - sd2Mult * sd > 0) lower2[i] = emaVal - sd2Mult * sd;
+        }
+      }
+    }
+
+    const lastIdx = n - 1;
+    const spot = bars[lastIdx].close;
+    const latestPb = currentPb[lastIdx];
+    const latestMaPb = maPb[lastIdx];
+    const latestStdPb = stdPb[lastIdx];
+    const diffPct = latestPb && latestMaPb ? ((latestPb - latestMaPb) / latestMaPb) * 100 : null;
+    const zScore = latestPb && latestMaPb && latestStdPb > 0 ? (latestPb - latestMaPb) / latestStdPb : null;
+    const dragZ = targetPb > 0 && latestMaPb && latestStdPb > 0 ? (targetPb - latestMaPb) / latestStdPb : null;
+    const impPrice = targetPb > 0 ? targetPb * validBvps : null;
+    const impChgPct = impPrice && spot > 0 ? ((impPrice - spot) / spot) * 100 : null;
+
+    return {
+      hasData: true,
+      currentPb,
+      maPb,
+      stdPb,
+      upper1,
+      lower1,
+      upper2,
+      lower2,
+      targetPb,
+      bvps: validBvps,
+      latestPb,
+      latestMaPb,
+      latestStdPb,
+      diffPct,
+      zScore,
+      dragZ,
+      impPrice,
+      impChgPct
+    };
+  }
+
   function calcSMA(bars, period) {
     const out = new Array(bars.length).fill(null);
     let sum = 0;
@@ -2777,6 +2896,7 @@
     calcVolumeProfileAndSR,
     calcSmartMoneyVolume,
     calcPEValuation,
+    calcPBValuation,
     calcMarginSeries,
     aggregateMonthlyFromDaily,
     computeQuantStats,

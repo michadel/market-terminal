@@ -121,6 +121,7 @@
       this.showMACD = true;
       this.showRSI = false;
       this.showPE = false;
+      this.showPB = false;
       this.showMargin = false;
       this.showLIQ = true;
       this.showSR = true;
@@ -142,6 +143,7 @@
       this.smvData = null;
       this.smvZ = 2.0;
       this.peData = null;
+      this.pbData = null;
       this.marginData = null;
 
       this.subPaneOrder = [];
@@ -154,6 +156,9 @@
       this.peSeries = null;
       this.peSeriesAll = [];
       this.peTargetLine = null;
+      this.pbSeries = null;
+      this.pbSeriesAll = [];
+      this.pbTargetLine = null;
       _chartInstances.add(this);
       this.marginSeries = null;
       this.marginD1HistSeries = null;
@@ -752,10 +757,11 @@
       this._renderPaneLegends(this.lastHoverEntry);
     }
 
-    setSubPaneToggles({ showMACD, showRSI, showPE, showMargin }) {
+    setSubPaneToggles({ showMACD, showRSI, showPE, showPB, showMargin }) {
       if (showMACD !== undefined) this.showMACD = Boolean(showMACD);
       if (showRSI !== undefined) this.showRSI = Boolean(showRSI);
       if (showPE !== undefined) this.showPE = Boolean(showPE);
+      if (showPB !== undefined) this.showPB = Boolean(showPB);
       if (showMargin !== undefined) this.showMargin = Boolean(showMargin);
       this._syncSubPanes();
     }
@@ -829,6 +835,7 @@
         this.macdDeaSeries,
         this.rsiSeries,
         ...this.peSeriesAll,
+        ...this.pbSeriesAll,
         this.marginSeries,
         this.marginD1HistSeries,
         this.marginD1LineSeries,
@@ -849,6 +856,9 @@
       this.peSeries = null;
       this.peSeriesAll = [];
       this.peTargetLine = null;
+      this.pbSeries = null;
+      this.pbSeriesAll = [];
+      this.pbTargetLine = null;
       _chartInstances.add(this);
       this.marginSeries = null;
       this.marginD1HistSeries = null;
@@ -871,6 +881,7 @@
       if (this.showMACD) desired.push('macd');
       if (this.showRSI) desired.push('rsi');
       if (this.showPE) desired.push('pe');
+      if (this.showPB) desired.push('pb');
       if (this.showMargin) {
         desired.push('margin');
         if (this.marginData && this.marginData.hasData) {
@@ -1012,6 +1023,36 @@
             this.peSeries = mkLine('#2962ff', 1.8, LStyle.Solid, true);
             try {
               this.peSeries.priceScale().applyOptions({
+                scaleMargins: { top: 0.24, bottom: 0.08 }
+              });
+            } catch (_) {}
+          } else if (kind === 'pb') {
+            const mkLine = (color, lineWidth, lineStyle, lastValueVisible = false) => {
+              const s = this.chart.addSeries(
+                global.LightweightCharts.LineSeries,
+                {
+                  color,
+                  lineWidth,
+                  lineStyle: lineStyle ?? global.LightweightCharts.LineStyle.Solid,
+                  priceLineVisible: false,
+                  lastValueVisible,
+                  crosshairMarkerVisible: lastValueVisible,
+                  priceFormat: { type: 'price', precision: 2, minMove: 0.01 }
+                },
+                paneIdx
+              );
+              this.pbSeriesAll.push(s);
+              return s;
+            };
+            const LStyle = global.LightweightCharts.LineStyle;
+            this.pbMaSeries = mkLine('#e91e63', 1.4, LStyle.Solid, false);
+            this.pbUp1Series = mkLine('#ef5350aa', 1, LStyle.Dashed, false);
+            this.pbLo1Series = mkLine('#26a69aaa', 1, LStyle.Dashed, false);
+            this.pbUp2Series = mkLine('#ef535066', 1, LStyle.Dotted, false);
+            this.pbLo2Series = mkLine('#26a69a66', 1, LStyle.Dotted, false);
+            this.pbSeries = mkLine('#00bcd4', 1.8, LStyle.Solid, true);
+            try {
+              this.pbSeries.priceScale().applyOptions({
                 scaleMargins: { top: 0.24, bottom: 0.08 }
               });
             } catch (_) {}
@@ -1167,6 +1208,38 @@
         }
       }
 
+      if (this.pbSeries) {
+        const pb = this.pbData;
+        if (pb && pb.hasData) {
+          this.pbMaSeries.setData(this._mapLineData(pb.maPb));
+          this.pbUp1Series.setData(this._mapLineData(pb.upper1));
+          this.pbLo1Series.setData(this._mapLineData(pb.lower1));
+          this.pbUp2Series.setData(this._mapLineData(pb.upper2));
+          this.pbLo2Series.setData(this._mapLineData(pb.lower2));
+          this.pbSeries.setData(this._mapLineData(pb.currentPb));
+          if (this.pbTargetLine) {
+            try { this.pbSeries.removePriceLine(this.pbTargetLine); } catch (_) {}
+            this.pbTargetLine = null;
+          }
+          if (pb.targetPb > 0) {
+            this.pbTargetLine = this.pbSeries.createPriceLine({
+              price: pb.targetPb,
+              color: '#ffd54f',
+              lineWidth: 1,
+              lineStyle: global.LightweightCharts.LineStyle.Dashed,
+              axisLabelVisible: true,
+              title: `${pb.targetPb}x`
+            });
+          }
+        } else {
+          this.pbSeriesAll.forEach((s) => s.setData([]));
+          if (this.pbTargetLine) {
+            try { this.pbSeries.removePriceLine(this.pbTargetLine); } catch (_) {}
+            this.pbTargetLine = null;
+          }
+        }
+      }
+
       if (this.marginSeries) {
         const m = this.marginData;
         if (m && m.hasData) {
@@ -1313,6 +1386,7 @@
         smv = null,
         smvZ = 2.0,
         pe = null,
+        pb = null,
         margin = null,
         decimals = 2,
         tick = 0.01,
@@ -1336,6 +1410,7 @@
       this.smvData = smv;
       this.smvZ = smvZ;
       this.peData = pe;
+      this.pbData = pb;
       this.marginData = margin;
       this.decimals = decimals;
       this.tick = tick;
@@ -1357,6 +1432,9 @@
           fwdPe: pe && pe.fwdPe ? pe.fwdPe[i] ?? null : null,
           maPe: pe && pe.maPe ? pe.maPe[i] ?? null : null,
           stdPe: pe && pe.stdPe ? pe.stdPe[i] ?? null : null,
+          pb: pb && pb.currentPb ? pb.currentPb[i] ?? null : null,
+          maPb: pb && pb.maPb ? pb.maPb[i] ?? null : null,
+          stdPb: pb && pb.stdPb ? pb.stdPb[i] ?? null : null,
           marginVal: margin && margin.values ? margin.values[i] ?? null : null,
           marginD1: margin && margin.d1 ? margin.d1[i] ?? null : null,
           marginD2: margin && margin.d2 ? margin.d2[i] ?? null : null,
@@ -1655,6 +1733,36 @@
                 <span><i class="vma-dot" style="background:#ff9800"></i>Fwd <b>${fwdPe ? fwdPe.toFixed(1) + 'x' : '--'}</b></span>
                 <span><i class="vma-dot" style="background:#e91e63"></i>MA <b>${maPe ? maPe.toFixed(1) + 'x' : '--'}</b> (${zText})</span>
                 <span class="pl-target">${peTargetHtml}</span>
+              </div>
+            `);
+          }
+        } else if (kind === 'pb') {
+          const pb = this.pbData;
+          if (!pb || !pb.hasData) {
+            rows.push(`
+              <div class="pane-legend-row" style="top:${topPx}px; max-width:${plotW - 8}px;">
+                <span class="pl-title">PB</span>
+                <span class="neu">${escHtml(_tr('charts.noBvpsPrompt', null, '無內建淨值 — 請於「參數」輸入手動淨值'))}</span>
+              </div>
+            `);
+          } else {
+            const curPb = e.pb !== null && e.pb !== undefined ? e.pb : pb.latestPb;
+            const maPb = e.maPb !== null && e.maPb !== undefined ? e.maPb : pb.latestMaPb;
+            const sdPb = e.stdPb !== null && e.stdPb !== undefined ? e.stdPb : pb.latestStdPb;
+            const z = curPb && maPb && sdPb > 0 ? (curPb - maPb) / sdPb : pb.zScore;
+            const zText = z !== null && z !== undefined ? `${z >= 0 ? '+' : ''}${z.toFixed(2)}σ` : '--';
+            const pbImp = pb.impPrice !== null && pb.impPrice !== undefined
+              ? `${formatPrice(pb.impPrice, this.decimals, this.tick)} (${pb.impChgPct >= 0 ? '+' : ''}${pb.impChgPct.toFixed(1)}%)`
+              : '--';
+            const pbTargetHtml = escHtml(
+              _tr('charts.pbTargetSummary', { targetPb: pb.targetPb, imp: '__IMP__' }, '目標 {targetPb}x → __IMP__')
+            ).replace('__IMP__', `<b>${escHtml(pbImp)}</b>`);
+            rows.push(`
+              <div class="pane-legend-row" style="top:${topPx}px; max-width:${plotW - 8}px;">
+                <span class="pl-title">PB</span>
+                <span><i class="vma-dot" style="background:#00bcd4"></i>PB <b>${curPb ? curPb.toFixed(2) + 'x' : '--'}</b></span>
+                <span><i class="vma-dot" style="background:#e91e63"></i>MA <b>${maPb ? maPb.toFixed(2) + 'x' : '--'}</b> (${zText})</span>
+                <span class="pl-target">${pbTargetHtml}</span>
               </div>
             `);
           }

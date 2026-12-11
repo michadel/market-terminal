@@ -2,17 +2,22 @@
 portfolio_ledger.json
 watchlist.json
 saved_state.json
+*.tmp
 
 # Python
 __pycache__/
 *.pyc
 .pytest_cache/
 *.egg-info/
+.venv*/
 
 # Frontend / tooling / OS
 node_modules/
 .stitch/
+.agents/
+.swarm/
 .DS_Store
+edge_pdf_*/
 
 # Local documentation build output
 .mkdocs-site/

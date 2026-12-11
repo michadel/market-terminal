@@ -28,7 +28,7 @@
     "exportTitle": "导出状态 JSON",
     "import": "加载",
     "importTitle": "从 JSON 加载状态",
-    "bossModeTitle": "专业终端实时报价闪烁模式",
+    "bossModeTitle": "咖啡厅模式: 让界面闪烁看起来更像专业终端机，假装频繁报价，没有实质的意义",
     "greenUp": "绿涨红跌",
     "redUp": "红涨绿跌",
     "solid": "实心",
@@ -476,7 +476,9 @@
     "toolMagnet": "磁铁吸附 OHLC",
     "toolClearDrawings": "清除画线",
     "marginConnFail": "融资数据连线失败",
-    "marginNoData": "暂无融资余额数据"
+    "marginNoData": "暂无融资余额数据",
+    "noBvpsPrompt": "无内置净值 — 请于「参数」输入手动净值",
+    "pbTargetSummary": "目标 {targetPb}x → {imp}"
   },
   "macro": {
     "title": "宏观情绪",
@@ -878,7 +880,8 @@
     "smvTitle": "Smart Money 异常量能气泡与水平位",
     "peTitle": "本益比 & 前瞻本益比 ± SD 估值反推",
     "margin": "融资",
-    "marginTitle": "融资余额与一、二阶导数（台股大盘/个股、美股 FINRA）"
+    "marginTitle": "融资余额与一、二阶导数（台股大盘/个股、美股 FINRA）",
+    "pbTitle": "股价净值比 ± SD 估值反推"
   },
   "param": {
     "maFast": "MA快",
@@ -890,7 +893,9 @@
     "macdSlow": "MACD慢",
     "macdSignal": "MACD讯",
     "targetPe": "目标PE",
-    "manualEps": "手动EPS"
+    "manualEps": "手动EPS",
+    "targetPb": "目标PB",
+    "manualBvps": "手动净值"
   },
   "fc": {
     "horizonAria": "天期",
